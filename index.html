@@ -10,9 +10,9 @@
     canvas { display: block; width: 100vw; height: 100vh; }
     #ui {
       position: absolute; top: 20px; left: 20px; z-index: 10;
-      background: rgba(6, 30, 32, 0.68); backdrop-filter: blur(8px);
+      background: rgba(6, 30, 32, 0.7); backdrop-filter: blur(8px);
       border: 1px solid rgba(251, 191, 36, 0.28); border-radius: 12px;
-      padding: 16px 20px; max-width: 320px;
+      padding: 16px 20px; max-width: 330px; max-height: calc(100vh - 40px); overflow-y: auto;
     }
     h1 { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.05em; color: #fbbf24; margin-bottom: 6px; }
     p { font-size: 0.82rem; line-height: 1.4; color: #c9e7d6; margin-bottom: 12px; }
@@ -27,12 +27,17 @@
     details { margin-top: 12px; font-size: 0.76rem; color: #a7d3bd; }
     summary { cursor: pointer; color: #fcd34d; margin-bottom: 4px; }
     li { margin-left: 16px; line-height: 1.5; }
+    #tip {
+      position: fixed; z-index: 20; pointer-events: none; display: none;
+      background: rgba(6, 30, 32, 0.85); border: 1px solid rgba(251, 191, 36, 0.5);
+      color: #fef3c7; padding: 4px 10px; border-radius: 6px; font-size: 0.8rem; letter-spacing: 0.03em;
+    }
   </style>
 </head>
 <body>
   <div id="ui">
     <h1>PALEO SEAS // 0-ASSET</h1>
-    <p>Drag to orbit, scroll to zoom. A time-slipped ocean where Paleozoic and Mesozoic animals share one reef. Everything is generated from code.</p>
+    <p>Drag to orbit, scroll to zoom, hover any animal to identify it. A time-slipped ocean where Paleozoic, Triassic, Jurassic and Cretaceous animals share one reef. Everything is generated from code.</p>
     <div class="controls">
       <button id="btnCinema" class="active">Cinema Mode: ON</button>
       <button id="btnFeed">Drop Carcass</button>
@@ -40,15 +45,18 @@
     <details>
       <summary>Field guide</summary>
       <ul>
-        <li>Dunkleosteus (armored predator)</li>
-        <li>Anomalocaris (Cambrian apex hunter)</li>
-        <li>Elasmosaurus (long-necked plesiosaur)</li>
-        <li>Ichthyosaur pods &amp; jawless fish shoals</li>
-        <li>Ammonites &amp; orthocone nautiloids</li>
-        <li>Trilobites, crinoids, stromatolites</li>
+        <li><b>Mosasaurs:</b> Mosasaurus, Tylosaurus</li>
+        <li><b>Sharks &amp; fish:</b> Megalodon, Dunkleosteus, jawless shoals</li>
+        <li><b>Long-necked:</b> Elasmosaurus, Mauisaurus, Plesiosaurus, Attenborosaurus</li>
+        <li><b>Pliosaurs:</b> Liopleurodon, Kronosaurus</li>
+        <li><b>Ichthyosaurs:</b> Ichthyosaurus, Shonisaurus</li>
+        <li><b>Sea crocs:</b> Metriorhynchus, Geosaurus</li>
+        <li><b>Others:</b> Nothosaurus, Archelon, Spinosaurus</li>
+        <li><b>Invertebrates:</b> Anomalocaris, ammonites, orthocones, trilobites, crinoids</li>
       </ul>
     </details>
   </div>
+  <div id="tip"></div>
 
   <script type="importmap">
     {
@@ -67,16 +75,20 @@
     const TAU = Math.PI * 2;
     const rand = (a, b) => a + Math.random() * (b - a);
     const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+    const bump = (u, c, s) => Math.exp(-((u - c) * (u - c)) / (2 * s * s));
+    const smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
     const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
 
-    // --- 1. SCENE, CAMERA & RENDERER ---
+    // =========================================================
+    // 1. SCENE, CAMERA, RENDERER
+    // =========================================================
     const FOG = 0x07282c;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(FOG);
-    scene.fog = new THREE.FogExp2(FOG, 0.021);
+    scene.fog = new THREE.FogExp2(FOG, 0.017);
 
-    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 220);
-    camera.position.set(0, 8, 28);
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 240);
+    camera.position.set(0, 8, 30);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -87,17 +99,17 @@
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.maxPolarAngle = Math.PI * 0.48;
-    controls.minDistance = 6;
-    controls.maxDistance = 48;
+    controls.minDistance = 4;
+    controls.maxDistance = 56;
 
-    // --- 2. LIGHTING & GOD RAYS ---
-    scene.add(new THREE.AmbientLight(0x2a6a66, 1.7));
-
-    const sunLight = new THREE.DirectionalLight(0xbdf2d8, 2.7);
+    // =========================================================
+    // 2. LIGHTING & GOD RAYS
+    // =========================================================
+    scene.add(new THREE.AmbientLight(0x2e706a, 1.8));
+    const sunLight = new THREE.DirectionalLight(0xc6f5de, 2.8);
     sunLight.position.set(10, 35, 10);
     scene.add(sunLight);
-
-    const rimLight = new THREE.PointLight(0xffa85c, 4, 42);
+    const rimLight = new THREE.PointLight(0xffa85c, 4, 46);
     rimLight.position.set(-12, 6, -10);
     scene.add(rimLight);
 
@@ -110,21 +122,20 @@
     for (let i = 0; i < 6; i++) {
       const ray = new THREE.Mesh(rayGeo, rayMat);
       ray.position.set(rand(-15, 15), 14, rand(-15, 15));
-      ray.userData.rz = rand(-0.1, 0.1);
-      ray.userData.rx = rand(-0.1, 0.1);
-      ray.userData.ph = rand(0, TAU);
+      ray.userData = { rz: rand(-0.1, 0.1), rx: rand(-0.1, 0.1), ph: rand(0, TAU) };
       scene.add(ray);
       rays.push(ray);
     }
 
-    // --- 3. PROCEDURAL SEABED ---
+    // =========================================================
+    // 3. SEABED
+    // =========================================================
     function getTerrainHeight(x, z) {
       return Math.sin(x * 0.14) * Math.cos(z * 0.14) * 2.2
            + Math.sin(x * 0.35 + z * 0.25) * 0.75
            - 3.5;
     }
-
-    const bedGeo = new THREE.PlaneGeometry(90, 90, 96, 96);
+    const bedGeo = new THREE.PlaneGeometry(100, 100, 100, 100);
     bedGeo.rotateX(-Math.PI / 2);
     {
       const pos = bedGeo.attributes.position;
@@ -135,8 +146,7 @@
         const x = pos.getX(i), z = pos.getZ(i);
         const y = getTerrainHeight(x, z);
         pos.setY(i, y);
-        const m = THREE.MathUtils.clamp((y + 5.5) / 4.5, 0, 1);
-        const c = cLow.clone().lerp(cHigh, m);
+        const c = cLow.clone().lerp(cHigh, THREE.MathUtils.clamp((y + 5.5) / 4.5, 0, 1));
         c.offsetHSL(0, 0, (Math.random() - 0.5) * 0.03);
         colors.push(c.r, c.g, c.b);
       }
@@ -145,9 +155,15 @@
     }
     scene.add(new THREE.Mesh(bedGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.05 })));
 
-    // --- shared primitives ---
+    // =========================================================
+    // 4. SHARED PRIMITIVES & ANATOMY HELPERS
+    // =========================================================
     const SPHERE = new THREE.SphereGeometry(1, 14, 10);
     const HEMI = new THREE.SphereGeometry(1, 12, 8, 0, TAU, 0, Math.PI / 2);
+    const BOX = new THREE.BoxGeometry(1, 1, 1);
+    const ROD = new THREE.CylinderGeometry(0.025, 0.04, 1, 5);
+    const FIN = new THREE.ConeGeometry(1, 1, 4);   // diamond cross-section, base at y=0, apex at y=1
+    FIN.translate(0, 0.5, 0);
 
     function ell(parent, m, x, y, z, sx, sy, sz) {
       const me = new THREE.Mesh(SPHERE, m);
@@ -163,42 +179,91 @@
       parent.add(me);
       return me;
     }
+    // A flat fin / lobe. Apex direction = (-sin(ang), cos(ang)) in the XY plane.
+    function lobe(parent, m, len, chord, ang, x = 0, y = 0, z = 0, thick = 0.06) {
+      const me = new THREE.Mesh(FIN, m);
+      me.scale.set(chord / 2, len, thick / 2);
+      me.rotation.z = ang;
+      me.position.set(x, y, z);
+      parent.add(me);
+      return me;
+    }
+    // Paired limb on a pivot. side = +1 (z+) or -1 (z-).
+    function flipper(parent, m, o) {
+      const p = new THREE.Group();
+      p.position.set(o.x || 0, o.y || 0, o.z || 0);
+      p.rotation.y = -o.side * (o.sweep ?? 0.4);
+      p.userData.droop = o.droop ?? 0.2;
+      const th = o.thick ?? 0.05;
+      if (o.kind === 'leaf') {
+        const l = lobe(p, m, o.len, o.chord, 0, 0, 0, 0, th * 1.2);
+        l.rotation.x = o.side * Math.PI / 2;
+      } else {
+        ell(p, m, 0, 0, o.side * o.len * 0.46, o.chord * 0.5, th, o.len * 0.5);
+        ell(p, m, 0, 0, o.side * o.len * 0.74, o.chord * 0.56, th * 0.9, o.len * 0.27);
+      }
+      parent.add(p);
+      return p;
+    }
+    // Many small cones along a jaw, merged into one mesh.
+    function toothRowGeo({ x0, x1, n, zAt, y, size, flip, sizeFn, flat = 1 }) {
+      const parts = [];
+      for (let i = 0; i < n; i++) {
+        const f = n > 1 ? i / (n - 1) : 0;
+        const x = x0 + (x1 - x0) * f;
+        const sz = size * (sizeFn ? sizeFn(f) : 1);
+        [-1, 1].forEach(s => {
+          const g = new THREE.ConeGeometry(sz * 0.4, sz, 5);
+          if (flip) { g.rotateX(Math.PI); g.translate(0, -sz / 2, 0); } else { g.translate(0, sz / 2, 0); }
+          if (flat !== 1) g.scale(1, 1, flat);
+          g.translate(x, y, s * zAt(f));
+          parts.push(g);
+        });
+      }
+      return mergeGeometries(parts);
+    }
+    function freeze(o) {
+      o.traverse(c => { c.updateMatrix(); c.matrixAutoUpdate = false; });
+    }
 
-    // --- 4. SEAFLOOR FLORA & FORMATIONS ---
-    // Boulders
+    // =========================================================
+    // 5. SEAFLOOR FLORA & FORMATIONS
+    // =========================================================
     const rockMat = mat(0x4b4a40, { flatShading: true, roughness: 0.95 });
     const rockGeo = new THREE.IcosahedronGeometry(1, 0);
-    for (let i = 0; i < 45; i++) {
-      const x = rand(-44, 44), z = rand(-44, 44);
+    for (let i = 0; i < 34; i++) {
+      const x = rand(-46, 46), z = rand(-46, 46);
       const r = new THREE.Mesh(rockGeo, rockMat);
-      const s = rand(0.4, 1.6);
+      const s = rand(0.4, 1.7);
       r.scale.set(s * rand(0.9, 1.5), s * 0.6, s * rand(0.9, 1.4));
       r.position.set(x, getTerrainHeight(x, z) + s * 0.15, z);
       r.rotation.y = rand(0, TAU);
       scene.add(r);
+      freeze(r);
     }
 
-    // Stromatolites: layered microbial mounds
-    const stroColors = [0x6b5b3e, 0x8a7550, 0x4f6b4a, 0x7a6a58].map(c => mat(c, { flatShading: true, roughness: 0.85 }));
-    for (let i = 0; i < 26; i++) {
-      const x = rand(-40, 40), z = rand(-40, 40);
+    // Stromatolites
+    const stroMats = [0x6b5b3e, 0x8a7550, 0x4f6b4a, 0x7a6a58].map(c => mat(c, { flatShading: true, roughness: 0.85 }));
+    for (let i = 0; i < 20; i++) {
+      const x = rand(-42, 42), z = rand(-42, 42);
       const g = new THREE.Group();
       const layers = 3 + Math.floor(Math.random() * 3);
       const base = rand(0.8, 1.6);
       for (let l = 0; l < layers; l++) {
         const k = 1 - l * 0.17;
-        half(g, stroColors[(l + i) % stroColors.length], 0, l * 0.22, 0, base * k, 0.45 * k + 0.1, base * k * rand(0.85, 1.1));
+        half(g, stroMats[(l + i) % stroMats.length], 0, l * 0.22, 0, base * k, 0.45 * k + 0.1, base * k * rand(0.85, 1.1));
       }
       g.position.set(x, getTerrainHeight(x, z) - 0.05, z);
       g.rotation.y = rand(0, TAU);
       scene.add(g);
+      freeze(g);
     }
 
     // Tube sponges
     const spongeMats = [0xe9a8c4, 0xc4a3f0, 0xf2c14e, 0x8fd3c0].map(c =>
       mat(c, { roughness: 0.8, side: THREE.DoubleSide, emissive: c, emissiveIntensity: 0.1 }));
-    for (let i = 0; i < 34; i++) {
-      const x = rand(-42, 42), z = rand(-42, 42);
+    for (let i = 0; i < 26; i++) {
+      const x = rand(-44, 44), z = rand(-44, 44);
       const g = new THREE.Group();
       const m = pick(spongeMats);
       const n = 3 + Math.floor(Math.random() * 3);
@@ -210,62 +275,61 @@
       }
       g.position.set(x, getTerrainHeight(x, z) - 0.05, z);
       scene.add(g);
+      freeze(g);
     }
 
-    // Crinoids (sea lilies) that sway in the current
+    // Crinoids: one merged crown geometry, shared by every plant
+    const crownGeo = (() => {
+      const parts = [];
+      const calyx = new THREE.SphereGeometry(0.14, 8, 6);
+      calyx.scale(1, 1.3, 1);
+      parts.push(calyx);
+      const arms = 8;
+      for (let a = 0; a < arms; a++) {
+        const yaw = (a / arms) * TAU;
+        [[0.55, 1.0, 1.0], [1.1, 0.55, 0.8]].forEach(([tilt, len, wid]) => {
+          const arm = new THREE.ConeGeometry(0.06 * wid, len, 5);
+          arm.translate(0, len / 2, 0);
+          arm.rotateZ(tilt);
+          arm.rotateY(yaw);
+          parts.push(arm);
+        });
+      }
+      return mergeGeometries(parts);
+    })();
     const crinoids = [];
     const stalkGeo = new THREE.CylinderGeometry(0.05, 0.07, 1, 6);
     stalkGeo.translate(0, 0.5, 0);
-    const armGeo = new THREE.ConeGeometry(0.06, 1.0, 5);
-    armGeo.translate(0, 0.5, 0);
-    const crinoidPalette = [0xf472b6, 0xfb923c, 0xc084fc, 0xfacc15, 0x5eead4];
     const stalkMat = mat(0x8b7d5c, { roughness: 0.8 });
-    for (let i = 0; i < 70; i++) {
-      const x = rand(-42, 42), z = rand(-42, 42);
-      const color = pick(crinoidPalette);
-      const armMat = mat(color, { emissive: color, emissiveIntensity: 0.2, roughness: 0.5 });
+    const crinoidPalette = [0xf472b6, 0xfb923c, 0xc084fc, 0xfacc15, 0x5eead4].map(c =>
+      mat(c, { emissive: c, emissiveIntensity: 0.2, roughness: 0.5 }));
+    for (let i = 0; i < 55; i++) {
+      const x = rand(-44, 44), z = rand(-44, 44);
       const g = new THREE.Group();
       const h = rand(1.3, 3.4);
       const stalk = new THREE.Mesh(stalkGeo, stalkMat);
       stalk.scale.y = h;
       g.add(stalk);
-      const crown = new THREE.Group();
+      const crown = new THREE.Mesh(crownGeo, pick(crinoidPalette));
       crown.position.y = h;
+      crown.scale.setScalar(rand(0.9, 1.4));
       g.add(crown);
-      const calyx = new THREE.Mesh(SPHERE, armMat);
-      calyx.scale.set(0.14, 0.18, 0.14);
-      crown.add(calyx);
-      const arms = 6 + Math.floor(Math.random() * 3);
-      for (let a = 0; a < arms; a++) {
-        const pivot = new THREE.Group();
-        pivot.rotation.y = (a / arms) * TAU;
-        const arm = new THREE.Mesh(armGeo, armMat);
-        arm.rotation.z = 0.55;
-        arm.scale.set(1, rand(0.7, 1.2), 1);
-        pivot.add(arm);
-        const arm2 = new THREE.Mesh(armGeo, armMat);
-        arm2.rotation.z = 1.1;
-        arm2.scale.set(0.8, 0.55, 0.8);
-        pivot.add(arm2);
-        crown.add(pivot);
-      }
       g.position.set(x, getTerrainHeight(x, z) - 0.05, z);
       g.userData = { phase: rand(0, TAU), amp: rand(0.05, 0.12) };
       scene.add(g);
       crinoids.push(g);
     }
 
-    // Primordial algae ribbons
+    // Primordial algae
     const kelpStrands = [];
     const kelpMat = new THREE.MeshStandardMaterial({ color: 0x4d7c2f, roughness: 0.6, side: THREE.DoubleSide });
-    for (let i = 0; i < 65; i++) {
-      const x = rand(-44, 44), z = rand(-44, 44);
-      const y = getTerrainHeight(x, z);
+    for (let i = 0; i < 60; i++) {
+      const x = rand(-46, 46), z = rand(-46, 46);
       const height = rand(3.5, 9);
       const geo = new THREE.PlaneGeometry(0.4, height, 1, 10);
       geo.translate(0, height / 2, 0);
       const kelp = new THREE.Mesh(geo, kelpMat);
-      kelp.position.set(x, y, z);
+      kelp.position.set(x, getTerrainHeight(x, z), z);
       kelp.rotation.y = rand(0, TAU);
       kelp.frustumCulled = false;
       kelp.userData = { baseGeo: geo.attributes.position.array.slice(), phase: rand(0, TAU) };
@@ -273,16 +337,17 @@
       kelpStrands.push(kelp);
     }
 
-    // --- 5. FEEDING STATE (shared by all animals) ---
+    // =========================================================
+    // 6. FEEDING STATE + STEERING
+    // =========================================================
     const feed = { active: false, timer: 0, target: new THREE.Vector3() };
     const bait = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.4, 1),
+      new THREE.IcosahedronGeometry(0.45, 1),
       mat(0xb91c1c, { emissive: 0x991b1b, emissiveIntensity: 0.9, flatShading: true })
     );
     bait.visible = false;
     scene.add(bait);
 
-    // --- 6. STEERING SWIMMER (for large animals) ---
     const lissajous = (cx, cy, cz, rx, ry, rz, fx, fy, fz, ph) => (t, out) =>
       out.set(
         cx + Math.sin(t * fx + ph) * rx,
@@ -294,11 +359,13 @@
       constructor(obj, o) {
         this.obj = obj;
         this.speed = o.speed;
-        this.turn = o.turn || 1.5;
+        this.turn = o.turn || 1.3;
         this.path = o.path;
         this.phase = o.phase || 0;
-        this.ground = o.ground || 1.5;
-        this.feedR = o.feedR || 4;
+        this.ground = o.ground || 2;
+        this.feedR = o.feedR || 5;
+        this.ignoreFeed = !!o.ignoreFeed;
+        this.yOff = rand(-2, 2);
         this.dir = new THREE.Vector3(Math.cos(this.phase), 0, Math.sin(this.phase));
         this.target = new THREE.Vector3();
         this.tmp = new THREE.Vector3();
@@ -306,11 +373,12 @@
         obj.position.copy(this.target).add(new THREE.Vector3(rand(-2, 2), rand(-1, 1), rand(-2, 2)));
       }
       update(dt, t) {
-        if (feed.active) {
-          const a = t * 0.6 + this.phase;
+        const feeding = feed.active && !this.ignoreFeed;
+        if (feeding) {
+          const a = t * 0.5 + this.phase;
           this.target.set(
             bait.position.x + Math.cos(a) * this.feedR,
-            bait.position.y + Math.sin(a * 1.3) * 0.8,
+            bait.position.y + this.yOff + Math.sin(a * 1.3) * 0.8,
             bait.position.z + Math.sin(a) * this.feedR
           );
         } else {
@@ -322,7 +390,7 @@
           this.dir.lerp(this.tmp, 1 - Math.exp(-this.turn * dt)).normalize();
         }
         const p = this.obj.position;
-        p.addScaledVector(this.dir, this.speed * (feed.active ? 1.5 : 1) * dt);
+        p.addScaledVector(this.dir, this.speed * (feeding ? 1.5 : 1) * dt);
         const floor = getTerrainHeight(p.x, p.z) + this.ground;
         if (p.y < floor) {
           p.y = floor;
@@ -335,104 +403,597 @@
       }
     }
 
-    const creatures = [];  // { swimmer?, animate(t, dt) }
+    const creatures = [];   // { group, animate(t, dt), swimmer?, name }
+    const pickables = [];
 
-    // --- 7. DUNKLEOSTEUS: armored placoderm ---
-    function makeDunkleosteus() {
+    // =========================================================
+    // 7. SEGMENTED SPINE (undulating body)
+    // Nodes run along -X from the head. Child parts follow the nodes.
+    // =========================================================
+    const undulate = (freq, amp, wl, pw, ph = 0) => (u, t) =>
+      [Math.sin(t * freq - u * TAU * wl + ph) * amp * (0.12 + 0.88 * Math.pow(u, pw)), 0];
+
+    function buildSpine(root, o) {
+      const seg = o.len / o.n;
+      const nodes = [];
+      for (let i = 0; i < o.n; i++) {
+        const u = i / (o.n - 1);
+        const [h, w] = o.profile(u);
+        const g = new THREE.Group();
+        ell(g, (o.topAlt && i % 2) ? o.topAlt : o.top, 0, 0, 0, seg * 0.85, h, w);
+        if (o.belly) ell(g, o.belly, 0, -h * (o.bellyY ?? 0.4), 0, seg * 0.8, h * (o.bellySy ?? 0.68), w * (o.bellyW ?? 1.0));
+        root.add(g);
+        nodes.push({ g, u, h, w, x: -i * seg, y: 0, z: 0 });
+      }
+      const baseY = o.baseY || (() => 0);
+      function update(t) {
+        for (const n of nodes) {
+          const [dz, dy] = o.wave(n.u, t);
+          n.z = dz;
+          n.y = baseY(n.u) + dy;
+          n.g.position.set(n.x, n.y, n.z);
+        }
+        for (let i = 0; i < nodes.length; i++) {
+          const a = i === 0 ? nodes[0] : nodes[i - 1];
+          const b = i === 0 ? nodes[1] : nodes[i];
+          nodes[i].g.rotation.set(0, Math.atan2(-(a.z - b.z), seg), Math.atan2(a.y - b.y, seg));
+        }
+      }
+      update(0);
+      return { nodes, seg, n: o.n, update, at: u => nodes[Math.round(u * (o.n - 1))] };
+    }
+
+    // =========================================================
+    // 8. DETAILED REPTILE SKULL
+    // =========================================================
+    function makeReptileHead(o) {
       const g = new THREE.Group();
-      const inner = new THREE.Group();
-      g.add(inner);
-      const armor = mat(0x8a6a4a, { flatShading: true, roughness: 0.55, metalness: 0.15 });
-      const armorDark = mat(0x5e4630, { flatShading: true, roughness: 0.6 });
-      const bone = mat(0xf3ead2, { roughness: 0.4 });
-      const eyeMat = mat(0xfde68a, { emissive: 0xf59e0b, emissiveIntensity: 0.6 });
-      const pupil = mat(0x111111);
+      const top = mat(o.color, { roughness: 0.55 });
+      const under = mat(o.under ?? o.color, { roughness: 0.6 });
+      const dark = mat(o.dark ?? 0x1c1f1a, { roughness: 0.8 });
+      const bone = mat(o.toothColor ?? 0xf1e9cf, { roughness: 0.35 });
+      const eyeM = mat(0xf5e6a8, { roughness: 0.3, emissive: 0xb45309, emissiveIntensity: 0.25 });
+      const black = mat(0x050505, { roughness: 0.2 });
+      const { skullL, skullH, skullW, snoutL, snoutH, snoutW } = o;
 
-      ell(inner, armor, 1.0, 0.05, 0, 0.95, 0.62, 0.6);          // head shield
-      ell(inner, armorDark, 0.4, 0.12, 0, 0.5, 0.62, 0.62);      // neck armor band
-      ell(inner, armor, -0.8, 0, 0, 1.5, 0.52, 0.45);            // trunk
-      ell(inner, armorDark, -2.1, 0, 0, 0.9, 0.3, 0.25);         // rear body
+      ell(g, top, skullL * 0.5, 0, 0, skullL * 0.55, skullH, skullW);               // braincase
+      const syc = -skullH * 0.12;
+      ell(g, top, skullL * 0.8 + snoutL * 0.5, syc, 0, snoutL * 0.55 + skullL * 0.2, snoutH, snoutW);  // snout
+      if (o.tipW) ell(g, top, skullL + snoutL * 0.92, syc, 0, o.tipL ?? snoutH * 1.3, snoutH * 1.1, o.tipW); // rosette
+      if (o.rostrum) ell(g, top, skullL + snoutL + o.rostrum * 0.35, syc, 0, o.rostrum * 0.65, snoutH * 0.8, snoutW * 0.8);
+      const tipX = skullL + snoutL * 1.05 + (o.rostrum || 0);
 
-      // eyes
-      [-1, 1].forEach(s => {
-        ell(inner, eyeMat, 1.38, 0.3, s * 0.42, 0.11, 0.11, 0.11);
-        ell(inner, pupil, 1.46, 0.31, s * 0.45, 0.05, 0.05, 0.05);
-      });
-
-      // upper shearing plates
-      const toothGeo = new THREE.ConeGeometry(0.05, 0.17, 4);
-      toothGeo.rotateX(Math.PI);
-      for (let k = 0; k < 6; k++) {
+      // upper teeth
+      if (o.teethN) {
+        const upG = toothRowGeo({
+          x0: skullL * 0.7, x1: skullL + snoutL * 0.95, n: o.teethN,
+          zAt: f => snoutW * 0.72 * (1 - 0.25 * f), y: syc - snoutH * 0.72,
+          size: o.tooth, flip: true,
+          sizeFn: f => 0.6 + 0.6 * Math.sin(Math.min(1, f * 1.1 + 0.1) * Math.PI * 0.9)
+        });
+        g.add(new THREE.Mesh(upG, bone));
+      }
+      if (o.fang) {
+        const fg = new THREE.ConeGeometry(o.fang * 0.16, o.fang, 5);
         [-1, 1].forEach(s => {
-          const t = new THREE.Mesh(toothGeo, bone);
-          t.position.set(1.0 + k * 0.1, -0.46, s * (0.22 - k * 0.012));
-          inner.add(t);
+          const f = new THREE.Mesh(fg, bone);
+          f.rotation.x = Math.PI;
+          f.position.set(tipX * 0.96, syc - snoutH * 0.8 - o.fang * 0.4, s * snoutW * 0.55);
+          g.add(f);
         });
       }
 
       // hinged lower jaw
+      const px = skullL * 0.55, py = -skullH * 0.55;
       const jaw = new THREE.Group();
-      jaw.position.set(0.85, -0.36, 0);
-      inner.add(jaw);
-      ell(jaw, armorDark, 0.45, -0.04, 0, 0.6, 0.12, 0.42);
-      const toothUp = new THREE.ConeGeometry(0.045, 0.16, 4);
-      for (let k = 0; k < 6; k++) {
-        [-1, 1].forEach(s => {
-          const t = new THREE.Mesh(toothUp, bone);
-          t.position.set(0.25 + k * 0.1, 0.07, s * (0.2 - k * 0.01));
-          jaw.add(t);
+      jaw.position.set(px, py, 0);
+      g.add(jaw);
+      const jawLen = tipX * 0.97 - px;
+      const jawH = snoutH * 0.5;
+      const jyc = (syc - snoutH) - jawH * 0.55 - py;
+      ell(jaw, under, jawLen * 0.5, jyc, 0, jawLen * 0.5, jawH, snoutW * 0.9);
+      ell(jaw, under, jawLen * 0.16, jyc + jawH * 0.3, 0, jawLen * 0.2, jawH * 1.5, skullW * 0.85);
+      if (o.teethN) {
+        const loG = toothRowGeo({
+          x0: jawLen * 0.3, x1: jawLen * 0.97, n: o.teethN,
+          zAt: f => snoutW * 0.6 * (1 - 0.2 * f), y: jyc + jawH * 0.65,
+          size: o.tooth * 0.85, flip: false,
+          sizeFn: f => 0.6 + 0.6 * Math.sin(Math.min(1, f * 1.1 + 0.1) * Math.PI * 0.9)
         });
+        jaw.add(new THREE.Mesh(loG, bone));
       }
 
-      // dorsal fin
-      const dorsalGeo = new THREE.ConeGeometry(0.3, 0.7, 4);
-      dorsalGeo.translate(0, 0.35, 0);
-      dorsalGeo.rotateZ(0.6);
-      const dorsal = new THREE.Mesh(dorsalGeo, armorDark);
-      dorsal.position.set(-0.6, 0.42, 0);
-      dorsal.scale.z = 0.15;
-      inner.add(dorsal);
-
-      // pectoral fins
-      const pecGeo = new THREE.ConeGeometry(0.2, 0.6, 4);
-      pecGeo.translate(0, 0.3, 0);
+      // eyes, brow, nostrils
+      const eR = o.eyeR;
       [-1, 1].forEach(s => {
-        const f = new THREE.Mesh(pecGeo, armorDark);
-        f.position.set(0.1, -0.35, s * 0.4);
-        f.rotation.x = s * 2.09;
-        f.scale.x = 0.3;
-        inner.add(f);
+        ell(g, dark, skullL * 0.6, skullH * 0.45, s * skullW * 0.88, eR * 1.5, eR * 0.75, eR * 1.3);
+        ell(g, eyeM, skullL * 0.6, skullH * 0.35, s * skullW * 0.9, eR, eR, eR);
+        ell(g, black, skullL * 0.6 + eR * 0.15, skullH * 0.35, s * (skullW * 0.9 + eR * 0.7), eR * 0.45, eR * 0.6, eR * 0.35);
+        ell(g, dark, skullL + snoutL * 0.85, syc + snoutH * 0.8, s * snoutW * 0.35, 0.025, 0.012, 0.02);
+      });
+      if (o.crest) ell(g, mat(o.crestColor ?? 0x5a4a2a), skullL + snoutL * 0.35, syc + snoutH * 0.95, 0, snoutL * 0.45, snoutH * 0.4, 0.03);
+      return { group: g, jaw, tipX };
+    }
+
+    // =========================================================
+    // 9. GENERAL SEA-REPTILE BUILDER
+    // =========================================================
+    function makeSeaReptile(o) {
+      const root = new THREE.Group();
+      const L = o.len;
+      const ph = o.ph ?? rand(0, TAU);
+      const top = mat(o.top, { roughness: o.rough ?? 0.5 });
+      const topAlt = o.topAlt ? mat(o.topAlt, { roughness: o.rough ?? 0.5 }) : null;
+      const belly = o.noBelly ? null : mat(o.belly, { roughness: 0.6 });
+      const fin = mat(o.fin ?? o.top, { roughness: 0.55 });
+      const girth = o.girth ?? 0.055, gc = o.gc ?? 0.3, gs = o.gs ?? 0.22;
+      const profile = o.profile || (u => {
+        const b = bump(u, gc, gs);
+        return [L * (0.012 + girth * b), L * (0.01 + girth * 0.85 * b * (1 - 0.3 * u))];
+      });
+      const bend = o.bend ?? 0.05;
+      const wv = o.wave || {};
+      const wave = o.waveFn || undulate(wv.freq ?? 2.2, L * (wv.amp ?? 0.055), wv.wl ?? 1.0, wv.pw ?? 1.6, ph);
+      const baseY = o.baseY || (u => -L * bend * Math.pow(Math.max(0, (u - 0.75) / 0.25), 1.5));
+      const spine = buildSpine(root, { n: o.n ?? 16, len: L, top, topAlt, belly, profile, wave, baseY });
+
+      let head = null;
+      if (o.head) {
+        head = makeReptileHead({ color: o.top, under: o.belly, ...o.head });
+        head.group.position.x = -spine.seg * 0.1;
+        spine.nodes[0].g.add(head.group);
+      }
+
+      const flips = [];
+      (o.flippers || []).forEach(fd => {
+        const nd = spine.at(fd.at);
+        [-1, 1].forEach(side => {
+          const p = flipper(nd.g, fin, {
+            x: fd.dx || 0, y: -nd.h * (fd.yf ?? 0.5), z: side * nd.w * (fd.zf ?? 0.85), side,
+            len: fd.len, chord: fd.chord, sweep: fd.sweep ?? 0.5, droop: fd.droop ?? 0.2,
+            kind: fd.kind || 'paddle', thick: fd.thick
+          });
+          flips.push({ p, side, phase: fd.phase || 0, amp: fd.amp ?? 0.5, freq: fd.freq ?? 2.0 });
+        });
       });
 
-      // tail
-      const tail = new THREE.Group();
-      tail.position.set(-2.7, 0, 0);
-      inner.add(tail);
-      const upGeo = new THREE.ConeGeometry(0.35, 1.3, 5);
-      upGeo.translate(0, 0.65, 0);
-      upGeo.rotateZ(1.05);
-      const up = new THREE.Mesh(upGeo, armor);
-      up.scale.z = 0.15;
-      tail.add(up);
-      const loGeo = new THREE.ConeGeometry(0.25, 0.8, 5);
-      loGeo.translate(0, 0.4, 0);
-      loGeo.rotateZ(Math.PI - 1.2);
-      const lo = new THREE.Mesh(loGeo, armor);
-      lo.scale.z = 0.15;
-      tail.add(lo);
+      if (o.dorsal) {
+        const nd = spine.at(o.dorsal.at);
+        lobe(nd.g, fin, o.dorsal.h, o.dorsal.chord, o.dorsal.sweep ?? 0.6, 0, nd.h * 0.9, 0);
+      }
+      if (o.tail) {
+        const last = spine.nodes[spine.n - 1];
+        lobe(last.g, fin, o.tail.up, o.tail.chord, o.tail.upAng ?? 0.7, -spine.seg * 0.2, 0, 0);
+        lobe(last.g, fin, o.tail.lo, o.tail.chord, Math.PI - (o.tail.loAng ?? 0.7), -spine.seg * 0.2, 0, 0);
+      }
+      const extraAnim = o.extras ? o.extras(root, spine, { top, belly, fin, L }) : null;
+      root.userData.label = o.name;
 
-      const ph = rand(0, TAU);
       return {
-        group: g,
+        name: o.name, group: root,
         animate(t) {
-          tail.rotation.y = Math.sin(t * 3 + ph) * 0.35;
-          inner.rotation.y = Math.sin(t * 3 + ph - 1) * 0.05;
-          jaw.rotation.z = -(0.1 + (Math.sin(t * 1.4 + ph) * 0.5 + 0.5) * 0.28);
+          spine.update(t);
+          flips.forEach(f => {
+            f.p.rotation.x = f.side * (f.p.userData.droop + Math.sin(t * f.freq + f.phase + ph) * f.amp);
+          });
+          if (head) head.jaw.rotation.z = -(0.04 + (Math.sin(t * 1.3 + ph) * 0.5 + 0.5) * (o.jawOpen ?? 0.2));
+          if (extraAnim) extraAnim(t);
         }
       };
     }
 
-    // --- 8. ANOMALOCARIS: Cambrian apex predator ---
+    // ---- plesiosaur-style profile + neck motion ----
+    function makePlesio(sp) {
+      const L = sp.len, nU = sp.neckU;
+      const ph = rand(0, TAU);
+      const profile = u => {
+        let r;
+        if (u < nU) r = sp.neckR * (0.62 + 0.75 * (u / nU));
+        else r = sp.neckR * 1.37 * (1 - 0.82 * smooth((u - nU - 0.28) / (1 - nU - 0.28)));
+        const b = bump(u, nU + 0.14, 0.12);
+        return [r + sp.bodyH * b, (r + sp.bodyW * b) * 0.95];
+      };
+      const waveFn = (u, t) => {
+        const ne = Math.pow(Math.max(0, 1 - u / nU), 1.3);
+        return [
+          Math.sin(t * 0.9 - u * 6 + ph) * L * 0.03 * ne + Math.sin(t * 1.4 - u * 3 + ph) * L * 0.02 * u * u * u,
+          Math.sin(t * 1.1 - u * 5 + ph) * L * 0.018 * ne
+        ];
+      };
+      const baseY = u => (u < nU ? sp.rise * Math.pow(1 - u / nU, 1.6) : 0);
+      return makeSeaReptile({
+        name: sp.name, len: L, n: sp.n, top: sp.top, topAlt: sp.topAlt, belly: sp.belly, ph,
+        profile, waveFn, baseY, head: sp.head, jawOpen: 0.12,
+        flippers: [
+          { at: nU + 0.07, len: sp.fl.len, chord: sp.fl.chord, sweep: 0.55, droop: 0.25, phase: 0, amp: 0.5, freq: 1.7 },
+          { at: nU + 0.27, len: sp.fl.len * 0.92, chord: sp.fl.chord, sweep: 0.55, droop: 0.25, phase: 1.5, amp: 0.5, freq: 1.7 }
+        ],
+        tail: { up: L * 0.03, lo: L * 0.03, chord: L * 0.02, upAng: 0.7, loAng: 0.7 }
+      });
+    }
+
+    // =========================================================
+    // 10. SPECIES DEFINITIONS (sea reptiles)
+    // =========================================================
+    const SP = {
+      mosasaurus: () => makeSeaReptile({
+        name: 'Mosasaurus', len: 11, n: 18, top: 0x566a4b, topAlt: 0x495b41, belly: 0xd6cca3,
+        girth: 0.05, gc: 0.3, gs: 0.22, bend: 0.07, wave: { freq: 2.0, amp: 0.06, wl: 1.05, pw: 1.5 },
+        head: { skullL: 0.85, skullH: 0.34, skullW: 0.36, snoutL: 1.0, snoutH: 0.2, snoutW: 0.22, teethN: 12, tooth: 0.14, eyeR: 0.075 },
+        flippers: [
+          { at: 0.2, len: 1.5, chord: 0.55, phase: 0 },
+          { at: 0.5, len: 1.2, chord: 0.45, phase: 1.5 }
+        ],
+        tail: { up: 0.45, lo: 1.5, chord: 0.8, upAng: 0.6, loAng: 0.55 }
+      }),
+      tylosaurus: () => makeSeaReptile({
+        name: 'Tylosaurus', len: 8.6, n: 18, top: 0x4a5f6b, topAlt: 0x3f525d, belly: 0xcdd3cc,
+        girth: 0.042, gc: 0.32, gs: 0.22, bend: 0.07, wave: { freq: 2.1, amp: 0.06, wl: 1.1, pw: 1.5 },
+        head: { skullL: 0.8, skullH: 0.27, skullW: 0.27, snoutL: 1.15, snoutH: 0.15, snoutW: 0.15, rostrum: 0.45, teethN: 10, tooth: 0.11, eyeR: 0.06 },
+        flippers: [
+          { at: 0.22, len: 1.15, chord: 0.4, phase: 0 },
+          { at: 0.5, len: 0.95, chord: 0.34, phase: 1.5 }
+        ],
+        tail: { up: 0.35, lo: 1.2, chord: 0.6, upAng: 0.6, loAng: 0.55 }
+      }),
+      nothosaurus: () => makeSeaReptile({
+        name: 'Nothosaurus', len: 2.4, n: 12, top: 0x7a6a45, topAlt: 0x5b4e31, belly: 0xcfc59f,
+        girth: 0.07, gc: 0.35, gs: 0.3, bend: 0.02, wave: { freq: 2.6, amp: 0.09, wl: 1.2, pw: 1.3 },
+        head: { skullL: 0.38, skullH: 0.1, skullW: 0.2, snoutL: 0.5, snoutH: 0.075, snoutW: 0.12, teethN: 14, tooth: 0.06, fang: 0.16, eyeR: 0.04 },
+        flippers: [
+          { at: 0.3, len: 0.6, chord: 0.25, sweep: 0.8, droop: 0.4, phase: 0, freq: 2.8 },
+          { at: 0.55, len: 0.6, chord: 0.25, sweep: 0.8, droop: 0.4, phase: 1.6, freq: 2.8 }
+        ],
+        tail: { up: 0.15, lo: 0.2, chord: 0.3 }
+      }),
+      metriorhynchus: () => makeSeaReptile({
+        name: 'Metriorhynchus', len: 2.6, n: 11, top: 0x3f4f4a, belly: 0xc9c7b0, noBelly: false,
+        girth: 0.05, gc: 0.3, gs: 0.24, bend: 0.1, wave: { freq: 2.8, amp: 0.08, wl: 1.0, pw: 1.4 },
+        head: { skullL: 0.36, skullH: 0.1, skullW: 0.12, snoutL: 0.8, snoutH: 0.07, snoutW: 0.08, teethN: 12, tooth: 0.05, eyeR: 0.045 },
+        flippers: [
+          { at: 0.2, len: 0.42, chord: 0.15, kind: 'paddle', phase: 0, freq: 3 },
+          { at: 0.55, len: 0.3, chord: 0.12, kind: 'paddle', phase: 1.5, freq: 3 }
+        ],
+        tail: { up: 0.12, lo: 0.55, chord: 0.3, upAng: 0.6, loAng: 0.5 }
+      }),
+      geosaurus: () => makeSeaReptile({
+        name: 'Geosaurus', len: 1.8, n: 9, top: 0x6b5a3a, topAlt: 0x544530, belly: 0xd2c7a2,
+        girth: 0.055, gc: 0.3, gs: 0.24, bend: 0.1, wave: { freq: 3.0, amp: 0.085, wl: 1.0, pw: 1.4 },
+        head: { skullL: 0.3, skullH: 0.09, skullW: 0.11, snoutL: 0.38, snoutH: 0.065, snoutW: 0.07, teethN: 9, tooth: 0.045, eyeR: 0.04 },
+        flippers: [
+          { at: 0.2, len: 0.3, chord: 0.11, phase: 0, freq: 3.2 },
+          { at: 0.55, len: 0.22, chord: 0.09, phase: 1.5, freq: 3.2 }
+        ],
+        tail: { up: 0.1, lo: 0.4, chord: 0.25, upAng: 0.6, loAng: 0.5 }
+      }),
+      ichthyosaurus: () => makeSeaReptile({
+        name: 'Ichthyosaurus', len: 1.6, n: 10, top: 0x3d5a73, belly: 0xdde6ea,
+        girth: 0.075, gc: 0.3, gs: 0.2, bend: 0.06, wave: { freq: 4.0, amp: 0.05, wl: 0.8, pw: 2.2 },
+        head: { skullL: 0.26, skullH: 0.13, skullW: 0.11, snoutL: 0.5, snoutH: 0.04, snoutW: 0.05, teethN: 14, tooth: 0.025, eyeR: 0.065 },
+        dorsal: { at: 0.38, h: 0.3, chord: 0.28 },
+        flippers: [{ at: 0.22, len: 0.42, chord: 0.18, kind: 'leaf', sweep: 0.6, droop: 0.5, phase: 0, amp: 0.25, freq: 2.6 }],
+        tail: { up: 0.45, lo: 0.55, chord: 0.3, upAng: 0.7, loAng: 0.6 }
+      }),
+      shonisaurus: () => makeSeaReptile({
+        name: 'Shonisaurus', len: 9.5, n: 18, top: 0x4f6370, belly: 0xcfd8dc,
+        girth: 0.042, gc: 0.33, gs: 0.22, bend: 0.03, wave: { freq: 1.8, amp: 0.04, wl: 0.9, pw: 2.0 },
+        head: { skullL: 0.7, skullH: 0.24, skullW: 0.24, snoutL: 1.5, snoutH: 0.1, snoutW: 0.1, teethN: 0, eyeR: 0.085 },
+        dorsal: { at: 0.45, h: 0.5, chord: 0.5 },
+        flippers: [
+          { at: 0.27, len: 1.9, chord: 0.38, kind: 'leaf', sweep: 0.7, droop: 0.45, phase: 0, amp: 0.3, freq: 1.5 },
+          { at: 0.42, len: 1.8, chord: 0.36, kind: 'leaf', sweep: 0.7, droop: 0.45, phase: 1.2, amp: 0.3, freq: 1.5 }
+        ],
+        tail: { up: 0.9, lo: 0.9, chord: 0.55, upAng: 0.8, loAng: 0.7 }
+      }),
+      spinosaurus: () => {
+        const L = 8;
+        return makeSeaReptile({
+          name: 'Spinosaurus', len: L, n: 16, top: 0x7a6a3c, topAlt: 0x5a4a2a, belly: 0xcdbf8f,
+          profile: u => [L * (0.02 + 0.062 * bump(u, 0.25, 0.2) + 0.008 * u), L * (0.012 + 0.05 * bump(u, 0.25, 0.2))],
+          bend: 0.02, wave: { freq: 2.0, amp: 0.035, wl: 0.9, pw: 1.4 },
+          head: { skullL: 0.5, skullH: 0.15, skullW: 0.13, snoutL: 1.0, snoutH: 0.1, snoutW: 0.09, tipW: 0.15, teethN: 12, tooth: 0.08, eyeR: 0.045, crest: true, crestColor: 0x8a3a24 },
+          extras: (root, spine, M) => {
+            const seg = spine.seg;
+            const sailA = mat(0xb8452b, { roughness: 0.55, emissive: 0x3a0f06, emissiveIntensity: 0.3, side: THREE.DoubleSide });
+            const sailB = mat(0xe08a3c, { roughness: 0.55, emissive: 0x3a1a06, emissiveIntensity: 0.3, side: THREE.DoubleSide });
+            const rodM = mat(0xe8dcc0, { roughness: 0.5 });
+            spine.nodes.forEach((nd, i) => {
+              if (nd.u > 0.08 && nd.u < 0.6) {
+                const k = (nd.u - 0.08) / 0.52;
+                const hs = L * (0.03 + 0.19 * Math.pow(Math.sin(k * Math.PI * 0.95 + 0.05), 0.8));
+                const mem = new THREE.Mesh(BOX, i % 2 ? sailA : sailB);
+                mem.scale.set(seg * 1.15, hs, 0.03);
+                mem.position.set(0, nd.h + hs * 0.5 - 0.03, 0);
+                nd.g.add(mem);
+                const rod = new THREE.Mesh(ROD, rodM);
+                rod.scale.set(1, hs * 1.03, 1);
+                rod.position.set(0, nd.h + hs * 0.5 - 0.03, 0);
+                nd.g.add(rod);
+              }
+              if (nd.u > 0.5) ell(nd.g, M.fin, 0, 0, 0, seg * 0.85, nd.h * 2.8, 0.04);   // paddle-like tail
+            });
+            // forelimbs with claws
+            const bone = mat(0xf1e9cf, { roughness: 0.35 });
+            const clawGeo = new THREE.ConeGeometry(0.04, 0.22, 4);
+            clawGeo.rotateZ(-Math.PI / 2);
+            const nd = spine.at(0.17);
+            [-1, 1].forEach(s => {
+              const a = new THREE.Group();
+              a.position.set(0.1, -nd.h * 0.6, s * nd.w * 0.8);
+              a.rotation.z = -0.9;
+              ell(a, M.top, 0.3, 0, 0, 0.32, 0.09, 0.09);
+              ell(a, M.top, 0.68, 0, 0, 0.25, 0.07, 0.07);
+              [-1, 0, 1].forEach(c => {
+                const cl = new THREE.Mesh(clawGeo, bone);
+                cl.position.set(0.98, 0, c * 0.05);
+                a.add(cl);
+              });
+              nd.g.add(a);
+            });
+            // hind legs paddle
+            const ld = spine.at(0.45);
+            const legs = [-1, 1].map(s => {
+              const p = new THREE.Group();
+              p.position.set(0, -ld.h * 0.8, s * ld.w * 0.8);
+              ell(p, M.top, -0.2, -0.1, 0, 0.38, 0.13, 0.12);
+              ell(p, M.top, -0.6, -0.18, 0, 0.3, 0.08, 0.08);
+              ell(p, M.belly, -0.88, -0.2, 0, 0.15, 0.04, 0.12);
+              ld.g.add(p);
+              return p;
+            });
+            return t => legs.forEach((p, i) => { p.rotation.z = Math.sin(t * 2.0 + i * Math.PI) * 0.35; });
+          }
+        });
+      }
+    };
+
+    // Plesiosaur family
+    const PLESIO = {
+      elasmosaurus: { name: 'Elasmosaurus', len: 9.5, n: 26, neckU: 0.56, neckR: 0.17, bodyH: 0.8, bodyW: 0.65, rise: 0.8,
+        top: 0x57796a, belly: 0xd9d9b8, fl: { len: 1.7, chord: 0.55 },
+        head: { skullL: 0.3, skullH: 0.1, skullW: 0.1, snoutL: 0.22, snoutH: 0.07, snoutW: 0.07, teethN: 8, tooth: 0.05, eyeR: 0.04 } },
+      mauisaurus: { name: 'Mauisaurus', len: 11, n: 28, neckU: 0.62, neckR: 0.13, bodyH: 0.65, bodyW: 0.55, rise: 0.9,
+        top: 0x6a7d5a, belly: 0xd8d2ae, fl: { len: 1.5, chord: 0.45 },
+        head: { skullL: 0.26, skullH: 0.09, skullW: 0.09, snoutL: 0.2, snoutH: 0.06, snoutW: 0.06, teethN: 8, tooth: 0.045, eyeR: 0.035 } },
+      plesiosaurus: { name: 'Plesiosaurus', len: 3.4, n: 18, neckU: 0.42, neckR: 0.07, bodyH: 0.28, bodyW: 0.22, rise: 0.25,
+        top: 0x6b7f6e, belly: 0xe1dcbf, fl: { len: 0.8, chord: 0.26 },
+        head: { skullL: 0.14, skullH: 0.05, skullW: 0.05, snoutL: 0.12, snoutH: 0.035, snoutW: 0.035, teethN: 7, tooth: 0.03, eyeR: 0.022 } },
+      attenborosaurus: { name: 'Attenborosaurus', len: 4.6, n: 18, neckU: 0.35, neckR: 0.12, bodyH: 0.4, bodyW: 0.32, rise: 0.3,
+        top: 0x7a6b55, topAlt: 0x6b5c48, belly: 0xcdbf9f, fl: { len: 1.1, chord: 0.38 },
+        head: { skullL: 0.35, skullH: 0.13, skullW: 0.14, snoutL: 0.4, snoutH: 0.09, snoutW: 0.09, teethN: 12, tooth: 0.06, eyeR: 0.05 } },
+      liopleurodon: { name: 'Liopleurodon', len: 5, n: 16, neckU: 0.13, neckR: 0.26, bodyH: 0.55, bodyW: 0.45, rise: 0.1,
+        top: 0x5f6e75, topAlt: 0x536168, belly: 0xd9d6c3, fl: { len: 1.5, chord: 0.5 },
+        head: { skullL: 0.95, skullH: 0.36, skullW: 0.42, snoutL: 0.95, snoutH: 0.2, snoutW: 0.22, teethN: 12, tooth: 0.14, eyeR: 0.07 } },
+      kronosaurus: { name: 'Kronosaurus', len: 5.2, n: 16, neckU: 0.12, neckR: 0.3, bodyH: 0.62, bodyW: 0.5, rise: 0.1,
+        top: 0x54606a, belly: 0xcfcdb8, fl: { len: 1.7, chord: 0.55 },
+        head: { skullL: 1.1, skullH: 0.4, skullW: 0.45, snoutL: 1.15, snoutH: 0.22, snoutW: 0.24, teethN: 12, tooth: 0.16, eyeR: 0.08 } }
+    };
+
+    // =========================================================
+    // 11. MEGALODON
+    // =========================================================
+    function makeMegalodon() {
+      const L = 10, ph = rand(0, TAU);
+      const topM = mat(0x65727c, { roughness: 0.5 });
+      const belM = mat(0xe9eef0, { roughness: 0.55 });
+      const finM = mat(0x5a666f, { roughness: 0.55 });
+      const toothM = mat(0xf3ecd6, { roughness: 0.3 });
+      const darkM = mat(0x1f2a33, { roughness: 0.8 });
+      const mouthM = mat(0x5a1a1a, { roughness: 0.7 });
+      const root = new THREE.Group();
+      const profile = u => {
+        let h;
+        if (u < 0.3) h = L * (0.012 + 0.115 * Math.pow(Math.sin(u / 0.3 * Math.PI / 2), 0.7));
+        else h = L * (0.03 + 0.097 * (0.5 + 0.5 * Math.cos(Math.min((u - 0.3) / 0.6, 1) * Math.PI)));
+        return [h, h * 0.95];
+      };
+      const spine = buildSpine(root, {
+        n: 22, len: L, top: topM, belly: belM, bellyY: 0.18, bellySy: 0.85, bellyW: 1.03,
+        profile, wave: undulate(2.1, L * 0.05, 0.8, 2.2, ph)
+      });
+      const seg = spine.seg;
+
+      // eyes (on a node centre so they sit on the surface)
+      const eyeNode = spine.at(0.075);
+      [-1, 1].forEach(s => {
+        ell(eyeNode.g, darkM, 0, eyeNode.h * 0.25, s * eyeNode.w * 0.93, 0.12, 0.12, 0.1);
+        ell(eyeNode.g, mat(0xffffff, { roughness: 0.2 }), 0.03, eyeNode.h * 0.28, s * eyeNode.w * 0.99, 0.03, 0.03, 0.03);
+      });
+      // gill slits
+      spine.nodes.forEach(nd => {
+        if (nd.u > 0.18 && nd.u < 0.3) {
+          [-1, 1].forEach(s => [-0.12, 0.12].forEach(dx => {
+            ell(nd.g, darkM, dx * seg, nd.h * 0.05, s * nd.w * 0.985, 0.025, nd.h * 0.42, 0.03);
+          }));
+        }
+      });
+
+      // jaws with serrated, triangular teeth
+      const hx = -L * 0.17;
+      const hAt = u => profile(u)[0];
+      const up = [], lo = [];
+      const hy = -hAt(0.17) * 0.7 - L * 0.028;
+      for (let i = 0; i < 14; i++) {
+        const f = i / 13;
+        const x = L * 0.02 - f * L * 0.17;
+        const u = Math.max(0, -x / L);
+        const [h, w] = profile(u);
+        const sz = L * (0.016 + 0.014 * Math.sin(Math.min(1, f * 1.15 + 0.1) * Math.PI));
+        const z = Math.max(0.08, w * 0.7);
+        [-1, 1].forEach(s => {
+          const gU = new THREE.ConeGeometry(sz * 0.42, sz, 3);
+          gU.rotateX(Math.PI); gU.translate(0, -sz / 2, 0); gU.scale(1, 1, 0.45);
+          gU.translate(x, -h * 0.7, s * z);
+          up.push(gU);
+          const gL = new THREE.ConeGeometry(sz * 0.42, sz, 3);
+          gL.translate(0, sz / 2, 0); gL.scale(1, 1, 0.45);
+          gL.translate(x - hx, (-h * 0.7 - sz * 0.9) - hy, s * z * 0.95);
+          lo.push(gL);
+        });
+      }
+      root.add(new THREE.Mesh(mergeGeometries(up), toothM));
+      const jawG = new THREE.Group();
+      jawG.position.set(hx, hy, 0);
+      root.add(jawG);
+      jawG.add(new THREE.Mesh(mergeGeometries(lo), toothM));
+      ell(jawG, belM, 0.95, 0.07, 0, 0.95, 0.26, 0.5);
+      ell(root, mouthM, -0.7, -0.62, 0, 0.85, 0.1, 0.45);
+
+      // fins
+      const pecNode = spine.at(0.29);
+      [-1, 1].forEach(side => {
+        const p = flipper(pecNode.g, finM, { y: -pecNode.h * 0.55, z: side * pecNode.w * 0.8, side, len: 2.6, chord: 1.1, sweep: 0.95, droop: 0.45, kind: 'leaf', thick: 0.08 });
+        p.userData.side = side;
+        pecFins.push(p);
+      });
+      lobe(spine.at(0.42).g, finM, 1.7, 1.4, 0.55, 0, spine.at(0.42).h * 0.95, 0, 0.1);
+      const pel = spine.at(0.62);
+      [-1, 1].forEach(side => flipper(pel.g, finM, { y: -pel.h * 0.8, z: side * pel.w * 0.7, side, len: 0.8, chord: 0.5, sweep: 0.6, droop: 0.6, kind: 'leaf' }));
+      lobe(spine.at(0.7).g, finM, 0.4, 0.3, 0.5, 0, spine.at(0.7).h * 0.9, 0);
+      lobe(spine.at(0.72).g, finM, 0.4, 0.3, Math.PI - 0.4, 0, -spine.at(0.72).h * 0.9, 0);
+      const keelN = spine.at(0.9);
+      ell(keelN.g, topM, 0, 0, 0, seg * 1.2, 0.05, 0.55);
+      const last = spine.nodes[spine.n - 1];
+      lobe(last.g, finM, 2.4, 1.2, 0.75, -seg * 0.2, 0, 0, 0.1);
+      lobe(last.g, finM, 1.9, 1.0, Math.PI - 0.7, -seg * 0.2, 0, 0, 0.1);
+
+      root.userData.label = 'Megalodon';
+      return {
+        name: 'Megalodon', group: root,
+        animate(t) {
+          spine.update(t);
+          jawG.rotation.z = -(0.03 + (Math.sin(t * 0.9 + ph) * 0.5 + 0.5) * 0.18);
+          pecFins.forEach(p => { p.rotation.x = p.userData.side * (p.userData.droop + Math.sin(t * 1.1 + ph) * 0.08); });
+        }
+      };
+    }
+    const pecFins = [];
+
+    // =========================================================
+    // 12. DUNKLEOSTEUS
+    // =========================================================
+    function makeDunkleosteus() {
+      const L = 3, ph = rand(0, TAU);
+      const armor = mat(0x8a6a4a, { flatShading: true, roughness: 0.55, metalness: 0.15 });
+      const armorDark = mat(0x5e4630, { flatShading: true, roughness: 0.6 });
+      const bone = mat(0xf3ead2, { roughness: 0.4 });
+      const eyeM = mat(0xfde68a, { emissive: 0xf59e0b, emissiveIntensity: 0.6 });
+      const black = mat(0x111111);
+      const root = new THREE.Group();
+      const spine = buildSpine(root, {
+        n: 9, len: L, top: armor, topAlt: armorDark, belly: mat(0xb7a78a, { flatShading: true }),
+        profile: u => { const h = L * (0.025 + 0.17 * Math.pow(1 - u, 1.3)); return [h, h * 0.85]; },
+        wave: undulate(3.0, L * 0.09, 0.8, 1.5, ph)
+      });
+
+      // head armour
+      const hd = new THREE.Group();
+      spine.nodes[0].g.add(hd);
+      ell(hd, armor, 0.62, 0.02, 0, 0.78, 0.55, 0.52);
+      ell(hd, armorDark, 0.15, 0.2, 0, 0.4, 0.5, 0.5);
+      ell(hd, armor, 0.95, 0.38, 0, 0.35, 0.15, 0.2);
+      [-1, 1].forEach(s => {
+        ell(hd, armorDark, 0.6, -0.12, s * 0.46, 0.38, 0.28, 0.1);          // cheek plates
+        ell(hd, eyeM, 1.0, 0.25, s * 0.4, 0.075, 0.075, 0.075);
+        ell(hd, black, 1.03, 0.25, s * 0.45, 0.035, 0.045, 0.03);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.03, 6, 14), armorDark);
+        ring.position.set(1.0, 0.25, s * 0.43);
+        hd.add(ring);
+      });
+      // shearing blades
+      const bladeGeo = new THREE.ConeGeometry(0.07, 0.3, 4);
+      [-1, 1].forEach(s => {
+        const b = new THREE.Mesh(bladeGeo, bone);
+        b.rotation.x = Math.PI;
+        b.position.set(1.22, -0.5, s * 0.11);
+        hd.add(b);
+      });
+      ell(hd, bone, 1.0, -0.44, 0, 0.3, 0.04, 0.28);
+      const jaw = new THREE.Group();
+      jaw.position.set(0.7, -0.34, 0);
+      hd.add(jaw);
+      ell(jaw, armorDark, 0.4, -0.04, 0, 0.52, 0.12, 0.34);
+      [-1, 1].forEach(s => {
+        const b = new THREE.Mesh(bladeGeo, bone);
+        b.position.set(0.82, 0.12, s * 0.1);
+        jaw.add(b);
+      });
+      for (let k = 0; k < 4; k++) [-1, 1].forEach(s => {
+        const t = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.1, 4), bone);
+        t.position.set(0.3 + k * 0.12, 0.08, s * 0.24);
+        jaw.add(t);
+      });
+      // fins
+      const dN = spine.at(0.25);
+      lobe(dN.g, armor, 0.8, 0.6, 0.6, 0, dN.h * 0.95, 0, 0.08);
+      const pN = spine.at(0.12);
+      const pecs = [-1, 1].map(side => flipper(pN.g, armorDark, { y: -pN.h * 0.7, z: side * pN.w * 0.9, side, len: 0.7, chord: 0.35, sweep: 0.8, droop: 0.9, kind: 'leaf' }));
+      const lastN = spine.nodes[spine.n - 1];
+      lobe(lastN.g, armor, 1.2, 0.7, 0.9, -spine.seg * 0.2, 0, 0, 0.08);
+      lobe(lastN.g, armorDark, 0.6, 0.5, Math.PI - 0.8, -spine.seg * 0.2, 0, 0, 0.08);
+
+      root.scale.setScalar(1.45);
+      root.userData.label = 'Dunkleosteus';
+      return {
+        name: 'Dunkleosteus', group: root,
+        animate(t) {
+          spine.update(t);
+          jaw.rotation.z = -(0.1 + (Math.sin(t * 1.4 + ph) * 0.5 + 0.5) * 0.28);
+          pecs.forEach((p, i) => { p.rotation.x = (i ? 1 : -1) * (0.9 + Math.sin(t * 2 + ph) * 0.15); });
+        }
+      };
+    }
+
+    // =========================================================
+    // 13. ARCHELON (giant sea turtle)
+    // =========================================================
+    function makeArchelon() {
+      const root = new THREE.Group();
+      const ph = rand(0, TAU);
+      const shell = mat(0x6a5a3c, { roughness: 0.75 });
+      const ridge = mat(0x8a7650, { roughness: 0.7 });
+      const skin = mat(0x7a8a62, { roughness: 0.6 });
+      const under = mat(0xcfc79f, { roughness: 0.6 });
+      const beakM = mat(0xb8a47a, { roughness: 0.5 });
+      const dark = mat(0x151515);
+      const eyeM = mat(0xf5e6a8, { emissive: 0xb45309, emissiveIntensity: 0.25 });
+      ell(root, shell, 0, 0.05, 0, 1.35, 0.38, 1.0);
+      ell(root, under, 0, -0.1, 0, 1.2, 0.22, 0.85);
+      for (let k = -3; k <= 3; k++) {
+        const z = k * 0.26;
+        const f = Math.sqrt(Math.max(0.05, 1 - z * z));
+        ell(root, ridge, 0, 0.05 + 0.38 * f * 0.97, z, 1.3 * Math.sqrt(f), 0.03, 0.03);
+      }
+      ell(root, skin, 1.38, 0.02, 0, 0.3, 0.2, 0.22);                  // neck
+      ell(root, skin, 1.62, 0.0, 0, 0.4, 0.24, 0.26);                  // head
+      ell(root, beakM, 1.95, -0.06, 0, 0.2, 0.12, 0.17);
+      const hook = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 5), beakM);
+      hook.rotation.x = Math.PI;
+      hook.position.set(2.1, -0.17, 0);
+      root.add(hook);
+      [-1, 1].forEach(s => {
+        ell(root, eyeM, 1.78, 0.1, s * 0.2, 0.055, 0.055, 0.055);
+        ell(root, dark, 1.81, 0.1, s * 0.24, 0.025, 0.03, 0.02);
+      });
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 5), skin);
+      tail.rotation.z = Math.PI / 2;
+      tail.position.set(-1.55, 0, 0);
+      root.add(tail);
+      const fr = [-1, 1].map(side => flipper(root, skin, { x: 0.7, y: -0.05, z: side * 0.85, side, len: 1.9, chord: 0.55, sweep: 0.5, droop: 0.3, kind: 'leaf', thick: 0.06 }));
+      const rr = [-1, 1].map(side => flipper(root, skin, { x: -0.8, y: -0.05, z: side * 0.65, side, len: 0.9, chord: 0.4, sweep: 0.9, droop: 0.2, kind: 'leaf', thick: 0.06 }));
+      root.userData.label = 'Archelon';
+      return {
+        name: 'Archelon', group: root,
+        animate(t) {
+          fr.forEach((p, i) => { const s = i ? 1 : -1; p.rotation.x = s * (p.userData.droop + Math.sin(t * 1.6 + ph) * 0.55); });
+          rr.forEach((p, i) => { const s = i ? 1 : -1; p.rotation.x = s * (p.userData.droop + Math.sin(t * 1.6 + ph + 1.5) * 0.25); });
+        }
+      };
+    }
+
+    // =========================================================
+    // 14. ANOMALOCARIS
+    // =========================================================
     function makeAnomalocaris() {
       const g = new THREE.Group();
       const bodyA = mat(0xea580c, { roughness: 0.5, emissive: 0x7c2d12, emissiveIntensity: 0.25 });
@@ -456,12 +1017,14 @@
         });
         segs.push({ body, pivots, w });
       }
-
-      // head with stalked eyes
       ell(g, bodyB, 1.12, 0.02, 0, 0.3, 0.2, 0.3);
       [-1, 1].forEach(s => ell(g, eyeMat, 1.15, 0.3, s * 0.34, 0.1, 0.1, 0.1));
+      // circular mouth plate with inward-pointing plates
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 14), spineMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(1.1, -0.2, 0);
+      g.add(ring);
 
-      // spined grasping appendages
       const arms = [-1, 1].map(s => {
         const arm = new THREE.Group();
         arm.position.set(1.32, -0.08, s * 0.13);
@@ -475,14 +1038,12 @@
           seg.position.set(px, py, 0);
           seg.rotation.z = a - Math.PI / 2;
           arm.add(seg);
-          const spine = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 4), spineMat);
-          spine.position.set(px, py - 0.05, 0);
-          arm.add(spine);
+          const sp = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 4), spineMat);
+          sp.position.set(px, py - 0.05, 0);
+          arm.add(sp);
         }
         return arm;
       });
-
-      // tail fan
       const fanGeo = new THREE.ConeGeometry(0.09, 0.7, 4);
       fanGeo.translate(0, 0.35, 0);
       fanGeo.rotateZ(Math.PI / 2);
@@ -492,10 +1053,11 @@
         f.rotation.y = r;
         g.add(f);
       });
-
+      g.scale.setScalar(rand(1.0, 1.4));
+      g.userData.label = 'Anomalocaris';
       const ph = rand(0, TAU);
       return {
-        group: g,
+        name: 'Anomalocaris', group: g,
         animate(t) {
           segs.forEach((s, i) => {
             const wave = Math.sin(t * 3.5 - i * 0.55 + ph);
@@ -511,81 +1073,27 @@
       };
     }
 
-    // --- 9. ELASMOSAURUS: long-necked plesiosaur ---
-    function makePlesiosaur() {
-      const g = new THREE.Group();
-      const skin = mat(0x5b7f6a, { roughness: 0.55 });
-      const belly = mat(0xcbd5b4, { roughness: 0.6 });
-      const eyeMat = mat(0xfde68a, { emissive: 0xf59e0b, emissiveIntensity: 0.4 });
-
-      ell(g, skin, 0, 0, 0, 1.15, 0.5, 0.7);
-      ell(g, belly, 0, -0.17, 0, 1.08, 0.36, 0.6);
-
-      const tailGeo = new THREE.ConeGeometry(0.28, 1.8, 6);
-      tailGeo.translate(0, 0.9, 0);
-      tailGeo.rotateZ(Math.PI / 2);
-      const tail = new THREE.Mesh(tailGeo, skin);
-      tail.position.set(-1.0, 0, 0);
-      g.add(tail);
-
-      const NECK = 13;
-      const neck = [];
-      for (let i = 0; i < NECK; i++) {
-        const r = 0.3 - i * 0.012;
-        neck.push(ell(g, skin, 0, 0, 0, r, r, r));
-      }
-      const head = ell(g, skin, 0, 0, 0, 0.34, 0.14, 0.14);
-      const eyes = [-1, 1].map(s => ell(head, eyeMat, 0.5, 0.35, s * 0.8, 0.28, 0.6, 0.6));
-
-      const flippers = [];
-      [[0.4, 0], [-0.7, 1.4]].forEach(([fx, off]) => {
-        [-1, 1].forEach(s => {
-          const p = new THREE.Group();
-          p.position.set(fx, -0.32, s * 0.5);
-          g.add(p);
-          ell(p, skin, -0.1, 0, s * 0.6, 0.28, 0.045, 0.7);
-          flippers.push({ p, s, off });
-        });
-      });
-
-      const ph = rand(0, TAU);
-      return {
-        group: g,
-        animate(t) {
-          const place = (m, i) => {
-            m.position.set(
-              1.0 + i * 0.3,
-              0.15 + i * 0.06 + Math.sin(t * 1.1 - i * 0.45 + ph) * 0.05 * i,
-              Math.sin(t * 0.8 - i * 0.4 + ph) * 0.06 * i
-            );
-          };
-          neck.forEach(place);
-          place(head, NECK);
-          head.position.x += 0.12;
-          head.rotation.z = -0.1 + Math.sin(t * 1.1 + ph) * 0.05;
-          flippers.forEach(f => {
-            f.p.rotation.x = f.s * Math.sin(t * 2.2 - f.off + ph) * 0.55;
-          });
-        }
-      };
-    }
-
-    // --- 10. AMMONITES: logarithmic-spiral shells ---
+    // =========================================================
+    // 15. AMMONITES & ORTHOCONES
+    // =========================================================
     function spiralShellGeometry(turns = 2.6, b = 0.2, rMax = 1.1, segs = 110, radial = 14) {
       const thetaMax = turns * TAU;
       const a = rMax / Math.exp(b * thetaMax);
       const theta0 = 0.4;
-      const pos = [], idx = [];
+      const pos = [], idx = [], col = [];
+      const cA = new THREE.Color(0xe2b27a), cB = new THREE.Color(0x8a5a32);
       for (let i = 0; i <= segs; i++) {
         const th = theta0 + (i / segs) * (thetaMax - theta0);
         const r = a * Math.exp(b * th);
         const cx = r * Math.cos(th), cy = r * Math.sin(th);
         const rt = r * 0.36 * (1 + 0.07 * Math.sin(i * 1.2));
         const nx = Math.cos(th), ny = Math.sin(th);
+        const stripe = Math.floor(i / 3) % 2 ? cA : cB;
         for (let j = 0; j <= radial; j++) {
           const ph = (j / radial) * TAU;
           const ox = Math.cos(ph) * rt, oz = Math.sin(ph) * rt * 0.85;
           pos.push(cx + nx * ox, cy + ny * ox, oz);
+          col.push(stripe.r, stripe.g, stripe.b);
         }
       }
       for (let i = 0; i < segs; i++) {
@@ -597,21 +1105,21 @@
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       const rEnd = a * Math.exp(b * thetaMax);
       return { geo, thetaMax, apertureX: rEnd * Math.cos(thetaMax), apertureY: rEnd * Math.sin(thetaMax), rt: rEnd * 0.36 };
     }
-
     const ammoShape = spiralShellGeometry();
-    const ammoShellMats = [0xd9a066, 0xc7b08a, 0xb98a5a].map(c => mat(c, { roughness: 0.45, side: THREE.DoubleSide }));
+    const ammoMat = mat(0xffffff, { vertexColors: true, roughness: 0.45, side: THREE.DoubleSide });
     const tentMat = mat(0xd68a7a, { roughness: 0.6, emissive: 0x7f1d1d, emissiveIntensity: 0.15 });
     const tentGeo = new THREE.CylinderGeometry(0.02, 0.035, 0.55, 5);
 
     function makeAmmonite() {
       const g = new THREE.Group();
       const shellGroup = new THREE.Group();
-      shellGroup.add(new THREE.Mesh(ammoShape.geo, pick(ammoShellMats)));
+      shellGroup.add(new THREE.Mesh(ammoShape.geo, ammoMat));
       const { thetaMax, apertureX, apertureY, rt } = ammoShape;
       const body = new THREE.Mesh(SPHERE, tentMat);
       body.position.set(apertureX, apertureY, 0);
@@ -632,19 +1140,19 @@
       shellGroup.rotation.z = -(thetaMax + Math.PI / 2);
       g.add(shellGroup);
       g.scale.setScalar(rand(0.9, 1.5));
+      g.userData.label = 'Ammonite';
       const ph = rand(0, TAU);
-      const baseScale = g.scale.x;
+      const base = g.scale.x;
       return {
-        group: g,
+        name: 'Ammonite', group: g,
         animate(t) {
           const p = Math.sin(t * 2.6 + ph);
-          g.scale.set(baseScale * (1 + p * 0.03), baseScale * (1 - p * 0.03), baseScale);
+          g.scale.set(base * (1 + p * 0.03), base * (1 - p * 0.03), base);
           tents.forEach((m, i) => { m.rotation.x = Math.sin(t * 3 + i + ph) * 0.15; });
         }
       };
     }
 
-    // --- 11. ORTHOCONES: straight-shelled nautiloids ---
     function makeOrthocone() {
       const g = new THREE.Group();
       const pts = [];
@@ -657,13 +1165,12 @@
       const shellGeo = new THREE.LatheGeometry(pts, 16);
       shellGeo.rotateZ(-Math.PI / 2);
       shellGeo.translate(-L / 2, 0, 0);
-      g.add(new THREE.Mesh(shellGeo, mat(0xe0d2ae, { roughness: 0.45 })));
-
+      const shellMesh = new THREE.Mesh(shellGeo, mat(0xe0d2ae, { roughness: 0.45 }));
+      g.add(shellMesh);
       const hood = new THREE.Mesh(SPHERE, tentMat);
       hood.position.set(L / 2 + 0.05, 0, 0);
       hood.scale.setScalar(0.3);
       g.add(hood);
-
       const tGeo = new THREE.ConeGeometry(0.03, 0.55, 4);
       tGeo.rotateZ(-Math.PI / 2);
       const tents = [];
@@ -674,17 +1181,21 @@
         g.add(t);
         tents.push(t);
       }
+      g.scale.setScalar(rand(0.8, 1.4));
+      g.userData.label = 'Orthocone nautiloid';
       const ph = rand(0, TAU);
       return {
-        group: g,
+        name: 'Orthocone nautiloid', group: g,
         animate(t) {
-          g.children[0].rotation.x = Math.sin(t * 0.5 + ph) * 0.06;
+          shellMesh.rotation.x = Math.sin(t * 0.5 + ph) * 0.06;
           tents.forEach((m, i) => { m.rotation.z = Math.sin(t * 2.4 + i + ph) * 0.12; });
         }
       };
     }
 
-    // --- 12. TRILOBITES: seabed crawlers ---
+    // =========================================================
+    // 16. TRILOBITES
+    // =========================================================
     const trilobites = [];
     function makeTrilobite() {
       const g = new THREE.Group();
@@ -693,17 +1204,14 @@
       const shellA = mat(0x8b6b45, { flatShading: true, roughness: 0.7 });
       const shellB = mat(0x6b4f30, { flatShading: true, roughness: 0.7 });
       const eyeMat = mat(0xfde68a, { emissive: 0xf59e0b, emissiveIntensity: 0.5 });
-
-      half(body, shellA, 0.55, 0, 0, 0.45, 0.22, 0.5);   // cephalon
-      half(body, shellB, 0.7, 0.1, 0, 0.2, 0.16, 0.14);  // glabella
+      half(body, shellA, 0.55, 0, 0, 0.45, 0.22, 0.5);
+      half(body, shellB, 0.7, 0.1, 0, 0.2, 0.16, 0.14);
       [-1, 1].forEach(s => ell(body, eyeMat, 0.64, 0.17, s * 0.27, 0.06, 0.06, 0.06));
-
       const segs = [];
       for (let i = 0; i < 8; i++) {
         segs.push(half(body, i % 2 ? shellA : shellB, 0.2 - i * 0.16, 0, 0, 0.13, 0.19 - i * 0.008, 0.46 - i * 0.035));
       }
-      half(body, shellA, -1.15, 0, 0, 0.3, 0.15, 0.3);   // pygidium
-
+      half(body, shellA, -1.15, 0, 0, 0.3, 0.15, 0.3);
       const antGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.5, 4);
       antGeo.rotateZ(Math.PI / 2);
       antGeo.translate(1.2, 0.05, 0);
@@ -713,78 +1221,12 @@
         a.rotation.y = s * 0.25;
         body.add(a);
       });
+      g.userData.label = 'Trilobite';
       return { group: g, segs };
     }
-
-    // --- 13. SPAWN LARGE CREATURES ---
-    // Dunkleosteus
-    [[1.4, 0.3], [1.1, 3.4]].forEach(([scale, ph], i) => {
-      const c = makeDunkleosteus();
-      c.group.scale.setScalar(scale);
-      scene.add(c.group);
-      c.swimmer = new Swimmer(c.group, {
-        speed: 2.6, turn: 1.3, phase: ph, ground: 2.0, feedR: 3.5,
-        path: lissajous(0, 5 + i, 0, 14, 2.5, 14, 0.11 + i * 0.02, 0.17, 0.13 + i * 0.015, ph)
-      });
-      creatures.push(c);
-    });
-
-    // Anomalocaris
-    for (let i = 0; i < 3; i++) {
-      const c = makeAnomalocaris();
-      c.group.scale.setScalar(rand(1.0, 1.4));
-      scene.add(c.group);
-      const ph = i * 2.1 + 0.7;
-      c.swimmer = new Swimmer(c.group, {
-        speed: 1.9, turn: 1.8, phase: ph, ground: 1.6, feedR: 2.8 + i * 0.6,
-        path: lissajous(rand(-6, 6), 3.5 + i * 1.3, rand(-6, 6), 12, 2, 12, 0.13, 0.2, 0.15, ph)
-      });
-      creatures.push(c);
-    }
-
-    // Plesiosaurs
-    for (let i = 0; i < 2; i++) {
-      const c = makePlesiosaur();
-      c.group.scale.setScalar(1.4 - i * 0.2);
-      scene.add(c.group);
-      const ph = i * 3.0 + 1.2;
-      c.swimmer = new Swimmer(c.group, {
-        speed: 1.5, turn: 0.9, phase: ph, ground: 2.2, feedR: 5,
-        path: lissajous(0, 7.5 + i * 1.5, 0, 16, 1.8, 15, 0.085 + i * 0.012, 0.14, 0.09, ph)
-      });
-      creatures.push(c);
-    }
-
-    // Ammonites
-    for (let i = 0; i < 9; i++) {
-      const c = makeAmmonite();
-      scene.add(c.group);
-      const ph = rand(0, TAU);
-      c.swimmer = new Swimmer(c.group, {
-        speed: 0.7, turn: 1.2, phase: ph, ground: 1.8, feedR: rand(2, 5),
-        path: lissajous(rand(-14, 14), rand(3, 10), rand(-14, 14), rand(4, 8), 1.6, rand(4, 8), 0.1, 0.18, 0.12, ph)
-      });
-      creatures.push(c);
-    }
-
-    // Orthocones
-    for (let i = 0; i < 5; i++) {
-      const c = makeOrthocone();
-      c.group.scale.setScalar(rand(0.8, 1.4));
-      scene.add(c.group);
-      const ph = rand(0, TAU);
-      c.swimmer = new Swimmer(c.group, {
-        speed: 0.55, turn: 0.9, phase: ph, ground: 2.5, feedR: rand(3, 6),
-        path: lissajous(rand(-12, 12), rand(3, 9), rand(-12, 12), rand(5, 10), 1.5, rand(5, 10), 0.09, 0.15, 0.1, ph)
-      });
-      creatures.push(c);
-    }
-
-    // Trilobites
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 18; i++) {
       const tr = makeTrilobite();
-      const s = rand(0.7, 1.3);
-      tr.group.scale.setScalar(s);
+      tr.group.scale.setScalar(rand(0.7, 1.3));
       tr.x = rand(-22, 22);
       tr.z = rand(-22, 22);
       tr.h = rand(0, TAU);
@@ -792,17 +1234,61 @@
       tr.ph = rand(0, TAU);
       scene.add(tr.group);
       trilobites.push(tr);
+      pickables.push(tr.group);
     }
 
-    // --- 14. INSTANCED SCHOOLS ---
-    function makeIchthyosaurGeo() {
+    // =========================================================
+    // 17. SPAWN THE BIG ANIMALS
+    // =========================================================
+    function spawn(factory, count, o) {
+      for (let i = 0; i < count; i++) {
+        const c = factory(i);
+        scene.add(c.group);
+        const ph = rand(0, TAU);
+        const rx = o.rx * rand(0.85, 1.1), rz = (o.rz ?? o.rx) * rand(0.85, 1.1);
+        const cy = (o.cy ?? 6) + (count > 1 ? (i - (count - 1) / 2) * (o.spread ?? 1.5) : 0);
+        const fx = 0.55 * o.speed / rx, fz = 0.5 * o.speed / rz;
+        c.swimmer = new Swimmer(c.group, {
+          speed: o.speed, turn: o.turn, phase: ph, ground: o.ground ?? 2.5, feedR: o.feedR, ignoreFeed: o.ignoreFeed,
+          path: lissajous(rand(-6, 6), cy, rand(-6, 6), rx, o.ry ?? 1.8, rz, fx, 0.17, fz, ph)
+        });
+        creatures.push(c);
+        pickables.push(c.group);
+      }
+    }
+
+    spawn(SP.mosasaurus, 2, { speed: 2.9, turn: 1.1, rx: 20, cy: 6.5, ground: 3.6, feedR: 6 });
+    spawn(SP.tylosaurus, 1, { speed: 2.6, turn: 1.2, rx: 18, cy: 8, ground: 3.2, feedR: 5.5 });
+    spawn(makeMegalodon, 2, { speed: 3.1, turn: 1.0, rx: 22, cy: 6, spread: 3.5, ground: 3.6, feedR: 7 });
+    spawn(SP.spinosaurus, 1, { speed: 1.7, turn: 1.1, rx: 14, cy: 11.5, ry: 0.6, ground: 4, feedR: 5 });
+    spawn(SP.shonisaurus, 1, { speed: 1.9, turn: 0.9, rx: 18, cy: 9.5, ground: 3.6, feedR: 8 });
+    spawn(() => makePlesio(PLESIO.elasmosaurus), 2, { speed: 1.4, turn: 0.9, rx: 16, cy: 8.5, spread: 2, ground: 4.4, feedR: 6 });
+    spawn(() => makePlesio(PLESIO.mauisaurus), 1, { speed: 1.3, turn: 0.8, rx: 17, cy: 10, ground: 4.6, feedR: 7 });
+    spawn(() => makePlesio(PLESIO.plesiosaurus), 1, { speed: 1.5, turn: 1.1, rx: 12, cy: 9, ground: 2.8, feedR: 4 });
+    spawn(() => makePlesio(PLESIO.attenborosaurus), 1, { speed: 1.6, turn: 1.0, rx: 13, cy: 7.5, ground: 3, feedR: 4.5 });
+    spawn(() => makePlesio(PLESIO.liopleurodon), 2, { speed: 2.4, turn: 1.1, rx: 16, cy: 5.5, spread: 2.5, ground: 3.2, feedR: 5 });
+    spawn(() => makePlesio(PLESIO.kronosaurus), 1, { speed: 2.4, turn: 1.0, rx: 17, cy: 6.5, ground: 3.4, feedR: 5.5 });
+    spawn(SP.nothosaurus, 3, { speed: 1.5, turn: 1.4, rx: 12, cy: 10.5, ry: 0.8, spread: 0.8, ground: 2.5, feedR: 3.5 });
+    spawn(makeArchelon, 2, { speed: 1.0, turn: 1.0, rx: 13, cy: 6.5, spread: 3, ground: 2.5, ignoreFeed: true });
+    spawn(SP.metriorhynchus, 2, { speed: 1.8, turn: 1.4, rx: 12, cy: 7, spread: 2, ground: 2.5, feedR: 3.5 });
+    spawn(SP.geosaurus, 2, { speed: 2.0, turn: 1.5, rx: 11, cy: 8.5, spread: 2, ground: 2.5, feedR: 3 });
+    spawn(SP.ichthyosaurus, 3, { speed: 2.3, turn: 1.5, rx: 13, cy: 7, spread: 1.5, ground: 2.2, feedR: 3.5 });
+    spawn(makeDunkleosteus, 2, { speed: 2.4, turn: 1.3, rx: 14, cy: 5.5, spread: 2, ground: 2.5, feedR: 4 });
+    spawn(makeAnomalocaris, 3, { speed: 1.9, turn: 1.8, rx: 12, cy: 4.5, spread: 1.4, ground: 1.8, feedR: 3 });
+    spawn(makeAmmonite, 9, { speed: 0.7, turn: 1.2, rx: 7, cy: 6, spread: 0.9, ground: 1.8, ignoreFeed: true });
+    spawn(makeOrthocone, 5, { speed: 0.55, turn: 0.9, rx: 9, cy: 6, spread: 1.2, ground: 2.5, ignoreFeed: true });
+
+    // =========================================================
+    // 18. INSTANCED SCHOOLS
+    // =========================================================
+    function makeIchthyosaurPodGeo() {
       const parts = [];
       const body = new THREE.SphereGeometry(1, 10, 8);
       body.scale(0.2, 0.22, 0.9);
       parts.push(body);
-      const snout = new THREE.ConeGeometry(0.07, 0.8, 6);
+      const snout = new THREE.ConeGeometry(0.06, 0.95, 6);
       snout.rotateX(Math.PI / 2);
-      snout.translate(0, 0, 1.15);
+      snout.translate(0, 0, 1.3);
       parts.push(snout);
       const dorsal = new THREE.ConeGeometry(0.12, 0.4, 4);
       dorsal.translate(0, 0.2, 0);
@@ -828,7 +1314,6 @@
       });
       return mergeGeometries(parts);
     }
-
     function makeJawlessGeo() {
       const parts = [];
       const body = new THREE.SphereGeometry(1, 8, 6);
@@ -848,16 +1333,15 @@
 
     const dummy = new THREE.Object3D();
     const smoothTgt = new THREE.Vector3();
-
     class School {
       constructor(o) {
         this.count = o.count;
         this.centers = o.centers;
         this.o = o;
         this.rs = o.rScale;
-        const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.2 });
-        this.mesh = new THREE.InstancedMesh(o.geo, m, o.count);
+        this.mesh = new THREE.InstancedMesh(o.geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.2 }), o.count);
         this.mesh.frustumCulled = false;
+        this.mesh.userData.label = o.label;
         scene.add(this.mesh);
         this.cur = o.centers.map(() => new THREE.Vector3());
         o.centers.forEach((fn, k) => fn(0, this.cur[k]));
@@ -866,13 +1350,8 @@
         for (let i = 0; i < o.count; i++) {
           const sid = i % o.centers.length;
           this.data.push({
-            sid,
-            angle: rand(0, TAU),
-            radius: rand(o.rMin, o.rMax),
-            h: rand(-o.hSpread, o.hSpread),
-            speed: rand(o.spMin, o.spMax),
-            wob: rand(0, 10),
-            scale: rand(o.scMin, o.scMax)
+            sid, angle: rand(0, TAU), radius: rand(o.rMin, o.rMax), h: rand(-o.hSpread, o.hSpread),
+            speed: rand(o.spMin, o.spMax), wob: rand(0, 10), scale: rand(o.scMin, o.scMax)
           });
           col.set(o.colors[sid % o.colors.length]);
           col.offsetHSL(0, 0, rand(-0.05, 0.05));
@@ -900,10 +1379,8 @@
           const minY = getTerrainHeight(x, z) + 0.7;
           if (y < minY) y = minY;
           const na = f.angle + 0.05;
-          const nx = center.x + Math.cos(na) * r;
-          const nz = center.z + Math.sin(na) * r;
           dummy.position.set(x, y, z);
-          dummy.lookAt(nx, y, nz);
+          dummy.lookAt(center.x + Math.cos(na) * r, y, center.z + Math.sin(na) * r);
           dummy.rotateY(Math.sin(t * this.o.wiggleFreq + f.wob) * 0.12);
           dummy.scale.setScalar(f.scale);
           dummy.updateMatrix();
@@ -912,10 +1389,9 @@
         this.mesh.instanceMatrix.needsUpdate = true;
       }
     }
-
     const schools = [
       new School({
-        geo: makeIchthyosaurGeo(), count: 36,
+        label: 'Ichthyosaur pod', geo: makeIchthyosaurPodGeo(), count: 33,
         colors: [0x4b6b86, 0x6b8f9e, 0x5a7a62],
         rMin: 9, rMax: 20, hSpread: 2.2, spMin: 0.28, spMax: 0.42, scMin: 0.8, scMax: 1.25,
         rScale: 0.5, feedScale: 0.3, wiggleFreq: 9,
@@ -926,7 +1402,7 @@
         ]
       }),
       new School({
-        geo: makeJawlessGeo(), count: 120,
+        label: 'Jawless fish shoal', geo: makeJawlessGeo(), count: 120,
         colors: [0xd6c49a, 0xa8b98e, 0xc9a37a],
         rMin: 4, rMax: 12, hSpread: 2.0, spMin: 0.4, spMax: 0.7, scMin: 0.7, scMax: 1.3,
         rScale: 0.5, feedScale: 0.35, wiggleFreq: 14,
@@ -937,8 +1413,11 @@
         ]
       })
     ];
+    schools.forEach(s => pickables.push(s.mesh));
 
-    // --- 15. ANCIENT JELLYFISH ---
+    // =========================================================
+    // 19. JELLYFISH & MARINE SNOW
+    // =========================================================
     const jellies = [];
     const jellyMat = new THREE.MeshPhysicalMaterial({
       color: 0x5eead4, emissive: 0x0d9488, emissiveIntensity: 0.6,
@@ -953,21 +1432,20 @@
         tentacle.position.set(Math.cos(a) * 0.3, -0.8, Math.sin(a) * 0.3);
         group.add(tentacle);
       }
-      group.position.set(rand(-14, 14), rand(3, 13), rand(-14, 14));
-      group.userData = { phase: rand(0, TAU), baseY: group.position.y };
+      group.position.set(rand(-16, 16), rand(3, 13), rand(-16, 16));
+      group.userData = { phase: rand(0, TAU), baseY: group.position.y, label: 'Jellyfish' };
       scene.add(group);
       jellies.push(group);
     }
 
-    // --- 16. MARINE SNOW ---
     const particleCount = 500;
     const pGeo = new THREE.BufferGeometry();
     const pPositions = new Float32Array(particleCount * 3);
     const pSpeeds = new Float32Array(particleCount);
     for (let i = 0; i < particleCount; i++) {
-      pPositions[i * 3] = rand(-25, 25);
+      pPositions[i * 3] = rand(-28, 28);
       pPositions[i * 3 + 1] = rand(-3, 18);
-      pPositions[i * 3 + 2] = rand(-25, 25);
+      pPositions[i * 3 + 2] = rand(-28, 28);
       pSpeeds[i] = rand(0.15, 0.5);
     }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
@@ -975,7 +1453,9 @@
     particles.frustumCulled = false;
     scene.add(particles);
 
-    // --- 17. UI: CINEMA MODE & FEEDING ---
+    // =========================================================
+    // 20. UI: CINEMA, FEEDING, HOVER LABELS
+    // =========================================================
     let cinemaMode = true;
     const btnCinema = document.getElementById('btnCinema');
     function setCinema(on) {
@@ -988,7 +1468,7 @@
 
     document.getElementById('btnFeed').addEventListener('click', () => {
       feed.active = true;
-      feed.timer = 16;
+      feed.timer = 18;
       feed.target.set(rand(-7, 7), rand(3, 5.5), rand(-7, 7));
       bait.position.set(feed.target.x, 16, feed.target.z);
       bait.visible = true;
@@ -1000,11 +1480,41 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // --- 18. ANIMATION LOOP ---
+    const tip = document.getElementById('tip');
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    let pickPending = false, lastPick = 0, dragging = false;
+    renderer.domElement.addEventListener('pointermove', e => {
+      mouse.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.top = (e.clientY + 14) + 'px';
+      pickPending = true;
+    });
+    renderer.domElement.addEventListener('pointerleave', () => { tip.style.display = 'none'; pickPending = false; });
+    renderer.domElement.addEventListener('pointerdown', () => { dragging = true; tip.style.display = 'none'; });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    function doPick() {
+      schools.forEach(s => s.mesh.computeBoundingSphere());
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(pickables, true);
+      let label = null;
+      if (hits.length) {
+        let o = hits[0].object;
+        while (o && !(o.userData && o.userData.label)) o = o.parent;
+        if (o) label = o.userData.label;
+      }
+      if (label && !dragging) { tip.textContent = label; tip.style.display = 'block'; }
+      else tip.style.display = 'none';
+    }
+
+    // =========================================================
+    // 21. ANIMATION LOOP
+    // =========================================================
     const clock = new THREE.Clock();
     let time = 0;
     const camGoal = new THREE.Vector3();
-    const tgtGoal = new THREE.Vector3(0, 2, 0);
+    const tgtGoal = new THREE.Vector3(0, 3, 0);
 
     function animate() {
       requestAnimationFrame(animate);
@@ -1012,35 +1522,28 @@
       time += dt;
       const t = time;
 
-      // Cinema camera glide
       if (cinemaMode) {
-        const a = t * 0.1;
-        camGoal.set(Math.sin(a) * 25, 6 + Math.sin(t * 0.25) * 2.5, Math.cos(a) * 25);
+        const a = t * 0.08;
+        camGoal.set(Math.sin(a) * 30, 7 + Math.sin(t * 0.25) * 3, Math.cos(a) * 30);
         const k = 1 - Math.exp(-2.5 * dt);
         camera.position.lerp(camGoal, k);
         controls.target.lerp(tgtGoal, k);
       }
       controls.update();
 
-      // Carcass sinks, then fades out
       if (feed.active) {
         feed.timer -= dt;
         bait.position.y = Math.max(feed.target.y, bait.position.y - dt * 3);
         bait.rotation.y += dt;
         bait.scale.setScalar(1 + Math.sin(t * 6) * 0.06);
-        if (feed.timer <= 0) {
-          feed.active = false;
-          bait.visible = false;
-        }
+        if (feed.timer <= 0) { feed.active = false; bait.visible = false; }
       }
 
-      // Light shafts
       rays.forEach(r => {
         r.rotation.z = r.userData.rz + Math.sin(t * 0.2 + r.userData.ph) * 0.03;
         r.rotation.x = r.userData.rx + Math.cos(t * 0.17 + r.userData.ph) * 0.03;
       });
 
-      // Algae & crinoids
       kelpStrands.forEach(kelp => {
         const posAttr = kelp.geometry.attributes.position;
         const base = kelp.userData.baseGeo;
@@ -1056,20 +1559,17 @@
         c.rotation.x = Math.cos(t * 0.9 + c.userData.phase) * c.userData.amp * 0.7;
       });
 
-      // Big animals
       creatures.forEach(c => {
         if (c.swimmer) c.swimmer.update(dt, t);
         c.animate(t, dt);
       });
 
-      // Trilobites crawl the seabed
       trilobites.forEach(tr => {
         tr.h += Math.sin(t * 0.4 + tr.ph) * 0.6 * dt;
         const d = Math.hypot(tr.x, tr.z);
         if (d > 22) {
           const toC = Math.atan2(-tr.z, -tr.x);
-          const diff = Math.atan2(Math.sin(toC - tr.h), Math.cos(toC - tr.h));
-          tr.h += diff * 1.5 * dt;
+          tr.h += Math.atan2(Math.sin(toC - tr.h), Math.cos(toC - tr.h)) * 1.5 * dt;
         }
         const sp = tr.speed * (feed.active ? 1.5 : 1);
         tr.x += Math.cos(tr.h) * sp * dt;
@@ -1081,17 +1581,14 @@
         tr.segs.forEach((s, i) => { s.position.y = Math.sin(t * 6 + i * 0.7 + tr.ph) * 0.012; });
       });
 
-      // Schools
       schools.forEach(s => s.update(dt, t));
 
-      // Jellyfish pulse
       jellies.forEach(j => {
         const pulse = Math.sin(t * 2.2 + j.userData.phase);
         j.scale.set(1 + pulse * 0.12, 1 - pulse * 0.15, 1 + pulse * 0.12);
         j.position.y = j.userData.baseY + Math.sin(t * 0.8 + j.userData.phase) * 1.2;
       });
 
-      // Marine snow drifts down
       const pArr = particles.geometry.attributes.position.array;
       for (let i = 0; i < particleCount; i++) {
         pArr[i * 3 + 1] -= pSpeeds[i] * dt;
@@ -1099,6 +1596,12 @@
         if (pArr[i * 3 + 1] < -6) pArr[i * 3 + 1] = 18;
       }
       particles.geometry.attributes.position.needsUpdate = true;
+
+      if (pickPending && t - lastPick > 0.1) {
+        lastPick = t;
+        pickPending = false;
+        doPick();
+      }
 
       renderer.render(scene, camera);
     }
