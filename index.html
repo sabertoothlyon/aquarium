@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Procedural Prehistoric Sea</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #06242a; font-family: system-ui, -apple-system, sans-serif; color: #e6f4ea; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #ui {
+      position: absolute; top: 20px; left: 20px; z-index: 10;
+      background: rgba(6, 30, 32, 0.68); backdrop-filter: blur(8px);
+      border: 1px solid rgba(251, 191, 36, 0.28); border-radius: 12px;
+      padding: 16px 20px; max-width: 320px;
+    }
+    h1 { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.05em; color: #fbbf24; margin-bottom: 6px; }
+    p { font-size: 0.82rem; line-height: 1.4; color: #c9e7d6; margin-bottom: 12px; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.4);
+      color: #fef3c7; padding: 6px 12px; border-radius: 6px; font-size: 0.78rem;
+      cursor: pointer; transition: all 0.2s;
+    }
+    button:hover { background: rgba(251, 191, 36, 0.32); }
+    button.active { background: #b45309; border-color: #fbbf24; font-weight: 600; }
+    details { margin-top: 12px; font-size: 0.76rem; color: #a7d3bd; }
+    summary { cursor: pointer; color: #fcd34d; margin-bottom: 4px; }
+    li { margin-left: 16px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <h1>PALEO SEAS // 0-ASSET</h1>
+    <p>Drag to orbit, scroll to zoom. A time-slipped ocean where Paleozoic and Mesozoic animals share one reef. Everything is generated from code.</p>
+    <div class="controls">
+      <button id="btnCinema" class="active">Cinema Mode: ON</button>
+      <button id="btnFeed">Drop Carcass</button>
+    </div>
+    <details>
+      <summary>Field guide</summary>
+      <ul>
+        <li>Dunkleosteus (armored predator)</li>
+        <li>Anomalocaris (Cambrian apex hunter)</li>
+        <li>Elasmosaurus (long-necked plesiosaur)</li>
+        <li>Ichthyosaur pods &amp; jawless fish shoals</li>
+        <li>Ammonites &amp; orthocone nautiloids</li>
+        <li>Trilobites, crinoids, stromatolites</li>
+      </ul>
+    </details>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+    const TAU = Math.PI * 2;
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+    const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
+
+    // --- 1. SCENE, CAMERA & RENDERER ---
+    const FOG = 0x07282c;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(FOG);
+    scene.fog = new THREE.FogExp2(FOG, 0.021);
+
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 220);
+    camera.position.set(0, 8, 28);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minDistance = 6;
+    controls.maxDistance = 48;
+
+    // --- 2. LIGHTING & GOD RAYS ---
+    scene.add(new THREE.AmbientLight(0x2a6a66, 1.7));
+
+    const sunLight = new THREE.DirectionalLight(0xbdf2d8, 2.7);
+    sunLight.position.set(10, 35, 10);
+    scene.add(sunLight);
+
+    const rimLight = new THREE.PointLight(0xffa85c, 4, 42);
+    rimLight.position.set(-12, 6, -10);
+    scene.add(rimLight);
+
+    const rayGeo = new THREE.CylinderGeometry(1.5, 5, 36, 16, 1, true);
+    const rayMat = new THREE.MeshBasicMaterial({
+      color: 0x8be0c0, transparent: true, opacity: 0.045,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    const rays = [];
+    for (let i = 0; i < 6; i++) {
+      const ray = new THREE.Mesh(rayGeo, rayMat);
+      ray.position.set(rand(-15, 15), 14, rand(-15, 15));
+      ray.userData.rz = rand(-0.1, 0.1);
+      ray.userData.rx = rand(-0.1, 0.1);
+      ray.userData.ph = rand(0, TAU);
+      scene.add(ray);
+      rays.push(ray);
+    }
+
+    // --- 3. PROCEDURAL SEABED ---
+    function getTerrainHeight(x, z) {
+      return Math.sin(x * 0.14) * Math.cos(z * 0.14) * 2.2
+           + Math.sin(x * 0.35 + z * 0.25) * 0.75
+           - 3.5;
+    }
+
+    const bedGeo = new THREE.PlaneGeometry(90, 90, 96, 96);
+    bedGeo.rotateX(-Math.PI / 2);
+    {
+      const pos = bedGeo.attributes.position;
+      const colors = [];
+      const cLow = new THREE.Color(0x2c2a1d);
+      const cHigh = new THREE.Color(0x45614f);
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i);
+        const y = getTerrainHeight(x, z);
+        pos.setY(i, y);
+        const m = THREE.MathUtils.clamp((y + 5.5) / 4.5, 0, 1);
+        const c = cLow.clone().lerp(cHigh, m);
+        c.offsetHSL(0, 0, (Math.random() - 0.5) * 0.03);
+        colors.push(c.r, c.g, c.b);
+      }
+      bedGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      bedGeo.computeVertexNormals();
+    }
+    scene.add(new THREE.Mesh(bedGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.05 })));
+
+    // --- shared primitives ---
+    const SPHERE = new THREE.SphereGeometry(1, 14, 10);
+    const HEMI = new THREE.SphereGeometry(1, 12, 8, 0, TAU, 0, Math.PI / 2);
+
+    function ell(parent, m, x, y, z, sx, sy, sz) {
+      const me = new THREE.Mesh(SPHERE, m);
+      me.position.set(x, y, z);
+      me.scale.set(sx, sy, sz);
+      parent.add(me);
+      return me;
+    }
+    function half(parent, m, x, y, z, sx, sy, sz) {
+      const me = new THREE.Mesh(HEMI, m);
+      me.position.set(x, y, z);
+      me.scale.set(sx, sy, sz);
+      parent.add(me);
+      return me;
+    }
+
+    // --- 4. SEAFLOOR FLORA & FORMATIONS ---
+    // Boulders
+    const rockMat = mat(0x4b4a40, { flatShading: true, roughness: 0.95 });
+    const rockGeo = new THREE.IcosahedronGeometry(1, 0);
+    for (let i = 0; i < 45; i++) {
+      const x = rand(-44, 44), z = rand(-44, 44);
+      const r = new THREE.Mesh(rockGeo, rockMat);
+      const s = rand(0.4, 1.6);
+      r.scale.set(s * rand(0.9, 1.5), s * 0.6, s * rand(0.9, 1.4));
+      r.position.set(x, getTerrainHeight(x, z) + s * 0.15, z);
+      r.rotation.y = rand(0, TAU);
+      scene.add(r);
+    }
+
+    // Stromatolites: layered microbial mounds
+    const stroColors = [0x6b5b3e, 0x8a7550, 0x4f6b4a, 0x7a6a58].map(c => mat(c, { flatShading: true, roughness: 0.85 }));
+    for (let i = 0; i < 26; i++) {
+      const x = rand(-40, 40), z = rand(-40, 40);
+      const g = new THREE.Group();
+      const layers = 3 + Math.floor(Math.random() * 3);
+      const base = rand(0.8, 1.6);
+      for (let l = 0; l < layers; l++) {
+        const k = 1 - l * 0.17;
+        half(g, stroColors[(l + i) % stroColors.length], 0, l * 0.22, 0, base * k, 0.45 * k + 0.1, base * k * rand(0.85, 1.1));
+      }
+      g.position.set(x, getTerrainHeight(x, z) - 0.05, z);
+      g.rotation.y = rand(0, TAU);
+      scene.add(g);
+    }
+
+    // Tube sponges
+    const spongeMats = [0xe9a8c4, 0xc4a3f0, 0xf2c14e, 0x8fd3c0].map(c =>
+      mat(c, { roughness: 0.8, side: THREE.DoubleSide, emissive: c, emissiveIntensity: 0.1 }));
+    for (let i = 0; i < 34; i++) {
+      const x = rand(-42, 42), z = rand(-42, 42);
+      const g = new THREE.Group();
+      const m = pick(spongeMats);
+      const n = 3 + Math.floor(Math.random() * 3);
+      for (let k = 0; k < n; k++) {
+        const h = rand(0.6, 1.8);
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.17, h, 10, 1, true), m);
+        tube.position.set(rand(-0.35, 0.35), h / 2, rand(-0.35, 0.35));
+        g.add(tube);
+      }
+      g.position.set(x, getTerrainHeight(x, z) - 0.05, z);
+      scene.add(g);
+    }
+
+    // Crinoids (sea lilies) that sway in the current
+    const crinoids = [];
+    const stalkGeo = new THREE.CylinderGeometry(0.05, 0.07, 1, 6);
+    stalkGeo.translate(0, 0.5, 0);
+    const armGeo = new THREE.ConeGeometry(0.06, 1.0, 5);
+    armGeo.translate(0, 0.5, 0);
+    const crinoidPalette = [0xf472b6, 0xfb923c, 0xc084fc, 0xfacc15, 0x5eead4];
+    const stalkMat = mat(0x8b7d5c, { roughness: 0.8 });
+    for (let i = 0; i < 70; i++) {
+      const x = rand(-42, 42), z = rand(-42, 42);
+      const color = pick(crinoidPalette);
+      const armMat = mat(color, { emissive: color, emissiveIntensity: 0.2, roughness: 0.5 });
+      const g = new THREE.Group();
+      const h = rand(1.3, 3.4);
+      const stalk = new THREE.Mesh(stalkGeo, stalkMat);
+      stalk.scale.y = h;
+      g.add(stalk);
+      const crown = new THREE.Group();
+      crown.position.y = h;
+      g.add(crown);
+      const calyx = new THREE.Mesh(SPHERE, armMat);
+      calyx.scale.set(0.14, 0.18, 0.14);
+      crown.add(calyx);
+      const arms = 6 + Math.floor(Math.random() * 3);
+      for (let a = 0; a < arms; a++) {
+        const pivot = new THREE.Group();
+        pivot.rotation.y = (a / arms) * TAU;
+        const arm = new THREE.Mesh(armGeo, armMat);
+        arm.rotation.z = 0.55;
+        arm.scale.set(1, rand(0.7, 1.2), 1);
+        pivot.add(arm);
+        const arm2 = new THREE.Mesh(armGeo, armMat);
+        arm2.rotation.z = 1.1;
+        arm2.scale.set(0.8, 0.55, 0.8);
+        pivot.add(arm2);
+        crown.add(pivot);
+      }
+      g.position.set(x, getTerrainHeight(x, z) - 0.05, z);
+      g.userData = { phase: rand(0, TAU), amp: rand(0.05, 0.12) };
+      scene.add(g);
+      crinoids.push(g);
+    }
+
+    // Primordial algae ribbons
+    const kelpStrands = [];
+    const kelpMat = new THREE.MeshStandardMaterial({ color: 0x4d7c2f, roughness: 0.6, side: THREE.DoubleSide });
+    for (let i = 0; i < 65; i++) {
+      const x = rand(-44, 44), z = rand(-44, 44);
+      const y = getTerrainHeight(x, z);
+      const height = rand(3.5, 9);
+      const geo = new THREE.PlaneGeometry(0.4, height, 1, 10);
+      geo.translate(0, height / 2, 0);
+      const kelp = new THREE.Mesh(geo, kelpMat);
+      kelp.position.set(x, y, z);
+      kelp.rotation.y = rand(0, TAU);
+      kelp.frustumCulled = false;
+      kelp.userData = { baseGeo: geo.attributes.position.array.slice(), phase: rand(0, TAU) };
+      scene.add(kelp);
+      kelpStrands.push(kelp);
+    }
+
+    // --- 5. FEEDING STATE (shared by all animals) ---
+    const feed = { active: false, timer: 0, target: new THREE.Vector3() };
+    const bait = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.4, 1),
+      mat(0xb91c1c, { emissive: 0x991b1b, emissiveIntensity: 0.9, flatShading: true })
+    );
+    bait.visible = false;
+    scene.add(bait);
+
+    // --- 6. STEERING SWIMMER (for large animals) ---
+    const lissajous = (cx, cy, cz, rx, ry, rz, fx, fy, fz, ph) => (t, out) =>
+      out.set(
+        cx + Math.sin(t * fx + ph) * rx,
+        cy + Math.sin(t * fy + ph * 1.7) * ry,
+        cz + Math.cos(t * fz + ph * 0.6) * rz
+      );
+
+    class Swimmer {
+      constructor(obj, o) {
+        this.obj = obj;
+        this.speed = o.speed;
+        this.turn = o.turn || 1.5;
+        this.path = o.path;
+        this.phase = o.phase || 0;
+        this.ground = o.ground || 1.5;
+        this.feedR = o.feedR || 4;
+        this.dir = new THREE.Vector3(Math.cos(this.phase), 0, Math.sin(this.phase));
+        this.target = new THREE.Vector3();
+        this.tmp = new THREE.Vector3();
+        this.path(0, this.target);
+        obj.position.copy(this.target).add(new THREE.Vector3(rand(-2, 2), rand(-1, 1), rand(-2, 2)));
+      }
+      update(dt, t) {
+        if (feed.active) {
+          const a = t * 0.6 + this.phase;
+          this.target.set(
+            bait.position.x + Math.cos(a) * this.feedR,
+            bait.position.y + Math.sin(a * 1.3) * 0.8,
+            bait.position.z + Math.sin(a) * this.feedR
+          );
+        } else {
+          this.path(t, this.target);
+        }
+        this.tmp.subVectors(this.target, this.obj.position);
+        if (this.tmp.lengthSq() > 1e-6) {
+          this.tmp.normalize();
+          this.dir.lerp(this.tmp, 1 - Math.exp(-this.turn * dt)).normalize();
+        }
+        const p = this.obj.position;
+        p.addScaledVector(this.dir, this.speed * (feed.active ? 1.5 : 1) * dt);
+        const floor = getTerrainHeight(p.x, p.z) + this.ground;
+        if (p.y < floor) {
+          p.y = floor;
+          this.dir.y = Math.max(this.dir.y, 0.05);
+          this.dir.normalize();
+        }
+        const yaw = Math.atan2(-this.dir.z, this.dir.x);
+        const pitch = Math.asin(THREE.MathUtils.clamp(this.dir.y, -1, 1));
+        this.obj.rotation.set(0, yaw, pitch);
+      }
+    }
+
+    const creatures = [];  // { swimmer?, animate(t, dt) }
+
+    // --- 7. DUNKLEOSTEUS: armored placoderm ---
+    function makeDunkleosteus() {
+      const g = new THREE.Group();
+      const inner = new THREE.Group();
+      g.add(inner);
+      const armor = mat(0x8a6a4a, { flatShading: true, roughness: 0.55, metalness: 0.15 });
+      const armorDark = mat(0x5e4630, { flatShading: true, roughness: 0.6 });
+      const bone = mat(0xf3ead2, { roughness: 0.4 });
+      const eyeMat = mat(0xfde68a, { emissive: 0xf59e0b, emissiveIntensity: 0.6 });
+      const pupil = mat(0x111111);
+
+      ell(inner, armor, 1.0, 0.05, 0, 0.95, 0.62, 0.6);          // head shield
+      ell(inner, armorDark, 0.4, 0.12, 0, 0.5, 0.62, 0.62);      // neck armor band
+      ell(inner, armor, -0.8, 0, 0, 1.5, 0.52, 0.45);            // trunk
+      ell(inner, armorDark, -2.1, 0, 0, 0.9, 0.3, 0.25);         // rear body
+
+      // eyes
+      [-1, 1].forEach(s => {
+        ell(inner, eyeMat, 1.38, 0.3, s * 0.42, 0.11, 0.11, 0.11);
+        ell(inner, pupil, 1.46, 0.31, s * 0.45, 0.05, 0.05, 0.05);
+      });
+
+      // upper shearing plates
+      const toothGeo = new THREE.ConeGeometry(0.05, 0.17, 4);
+      toothGeo.rotateX(Math.PI);
+      for (let k = 0; k < 6; k++) {
+        [-1, 1].forEach(s => {
+          const t = new THREE.Mesh(toothGeo, bone);
+          t.position.set(1.0 + k * 0.1, -0.46, s * (0.22 - k * 0.012));
+          inner.add(t);
+        });
+      }
+
+      // hinged lower jaw
+      const jaw = new THREE.Group();
+      jaw.position.set(0.85, -0.36, 0);
+      inner.add(jaw);
+      ell(jaw, armorDark, 0.45, -0.04, 0, 0.6, 0.12, 0.42);
+      const toothUp = new THREE.ConeGeometry(0.045, 0.16, 4);
+      for (let k = 0; k < 6; k++) {
+        [-1, 1].forEach(s => {
+          const t = new THREE.Mesh(toothUp, bone);
+          t.position.set(0.25 + k * 0.1, 0.07, s * (0.2 - k * 0.01));
+          jaw.add(t);
+        });
+      }
+
+      // dorsal fin
+      const dorsalGeo = new THREE.ConeGeometry(0.3, 0.7, 4);
+      dorsalGeo.translate(0, 0.35, 0);
+      dorsalGeo.rotateZ(0.6);
+      const dorsal = new THREE.Mesh(dorsalGeo, armorDark);
+      dorsal.position.set(-0.6, 0.42, 0);
+      dorsal.scale.z = 0.15;
+      inner.add(dorsal);
+
+      // pectoral fins
+      const pecGeo = new THREE.ConeGeometry(0.2, 0.6, 4);
+      pecGeo.translate(0, 0.3, 0);
+      [-1, 1].forEach(s => {
+        const f = new THREE.Mesh(pecGeo, armorDark);
+        f.position.set(0.1, -0.35, s * 0.4);
+        f.rotation.x = s * 2.09;
+        f.scale.x = 0.3;
+        inner.add(f);
+      });
+
+      // tail
+      const tail = new THREE.Group();
+      tail.position.set(-2.7, 0, 0);
+      inner.add(tail);
+      const upGeo = new THREE.ConeGeometry(0.35, 1.3, 5);
+      upGeo.translate(0, 0.65, 0);
+      upGeo.rotateZ(1.05);
+      const up = new THREE.Mesh(upGeo, armor);
+      up.scale.z = 0.15;
+      tail.add(up);
+      const loGeo = new THREE.ConeGeometry(0.25, 0.8, 5);
+      loGeo.translate(0, 0.4, 0);
+      loGeo.rotateZ(Math.PI - 1.2);
+      const lo = new THREE.Mesh(loGeo, armor);
+      lo.scale.z = 0.15;
+      tail.add(lo);
+
+      const ph = rand(0, TAU);
+      return {
+        group: g,
+        animate(t) {
+          tail.rotation.y = Math.sin(t * 3 + ph) * 0.35;
+          inner.rotation.y = Math.sin(t * 3 + ph - 1) * 0.05;
+          jaw.rotation.z = -(0.1 + (Math.sin(t * 1.4 + ph) * 0.5 + 0.5) * 0.28);
+        }
+      };
+    }
+
+    // --- 8. ANOMALOCARIS: Cambrian apex predator ---
+    function makeAnomalocaris() {
+      const g = new THREE.Group();
+      const bodyA = mat(0xea580c, { roughness: 0.5, emissive: 0x7c2d12, emissiveIntensity: 0.25 });
+      const bodyB = mat(0xfb923c, { roughness: 0.5, emissive: 0x9a3412, emissiveIntensity: 0.25 });
+      const flapMat = mat(0xfdba74, { roughness: 0.4, transparent: true, opacity: 0.85, emissive: 0xc2410c, emissiveIntensity: 0.2 });
+      const eyeMat = mat(0x1a1a1a, { emissive: 0xfacc15, emissiveIntensity: 0.9 });
+      const spineMat = mat(0xfef3c7, { roughness: 0.5 });
+
+      const segs = [];
+      const N = 10;
+      for (let i = 0; i < N; i++) {
+        const x = 0.95 - i * 0.3;
+        const w = 0.36 - i * 0.02;
+        const body = ell(g, i % 2 ? bodyA : bodyB, x, 0, 0, 0.21, 0.21 * (1 - i * 0.025), w);
+        const pivots = [-1, 1].map(s => {
+          const p = new THREE.Group();
+          p.position.set(x, -0.04, s * w * 0.9);
+          g.add(p);
+          ell(p, flapMat, 0, 0, s * 0.24, 0.22, 0.025, 0.27);
+          return p;
+        });
+        segs.push({ body, pivots, w });
+      }
+
+      // head with stalked eyes
+      ell(g, bodyB, 1.12, 0.02, 0, 0.3, 0.2, 0.3);
+      [-1, 1].forEach(s => ell(g, eyeMat, 1.15, 0.3, s * 0.34, 0.1, 0.1, 0.1));
+
+      // spined grasping appendages
+      const arms = [-1, 1].map(s => {
+        const arm = new THREE.Group();
+        arm.position.set(1.32, -0.08, s * 0.13);
+        g.add(arm);
+        let px = 0, py = 0;
+        for (let k = 0; k < 5; k++) {
+          const a = -0.2 - k * 0.38;
+          px += Math.cos(a) * 0.17;
+          py += Math.sin(a) * 0.17;
+          const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.045 - k * 0.006, 0.05 - k * 0.006, 0.2, 6), bodyB);
+          seg.position.set(px, py, 0);
+          seg.rotation.z = a - Math.PI / 2;
+          arm.add(seg);
+          const spine = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 4), spineMat);
+          spine.position.set(px, py - 0.05, 0);
+          arm.add(spine);
+        }
+        return arm;
+      });
+
+      // tail fan
+      const fanGeo = new THREE.ConeGeometry(0.09, 0.7, 4);
+      fanGeo.translate(0, 0.35, 0);
+      fanGeo.rotateZ(Math.PI / 2);
+      [-0.45, 0, 0.45].forEach(r => {
+        const f = new THREE.Mesh(fanGeo, bodyA);
+        f.position.set(0.95 - N * 0.3 + 0.2, 0, 0);
+        f.rotation.y = r;
+        g.add(f);
+      });
+
+      const ph = rand(0, TAU);
+      return {
+        group: g,
+        animate(t) {
+          segs.forEach((s, i) => {
+            const wave = Math.sin(t * 3.5 - i * 0.55 + ph);
+            const zoff = Math.sin(t * 2.5 - i * 0.5 + ph) * 0.03 * i;
+            s.body.position.z = zoff;
+            s.pivots[0].position.z = -s.w * 0.9 + zoff;
+            s.pivots[1].position.z = s.w * 0.9 + zoff;
+            s.pivots[0].rotation.x = -wave * 0.6;
+            s.pivots[1].rotation.x = wave * 0.6;
+          });
+          arms.forEach((a, i) => { a.rotation.z = Math.sin(t * 1.6 + ph + i) * 0.18; });
+        }
+      };
+    }
+
+    // --- 9. ELASMOSAURUS: long-necked plesiosaur ---
+    function makePlesiosaur() {
+      const g = new THREE.Group();
+      const skin = mat(0x5b7f6a, { roughness: 0.55 });
+      const belly = mat(0xcbd5b4, { roughness: 0.6 });
+      const eyeMat = mat(0xfde68a, { emissive: 0xf59e0b, emissiveIntensity: 0.4 });
+
+      ell(g, skin, 0, 0, 0, 1.15, 0.5, 0.7);
+      ell(g, belly, 0, -0.17, 0, 1.08, 0.36, 0.6);
+
+      const tailGeo = new THREE.ConeGeometry(0.28, 1.8, 6);
+      tailGeo.translate(0, 0.9, 0);
+      tailGeo.rotateZ(Math.PI / 2);
+      const tail = new THREE.Mesh(tailGeo, skin);
+      tail.position.set(-1.0, 0, 0);
+      g.add(tail);
+
+      const NECK = 13;
+      const neck = [];
+      for (let i = 0; i < NECK; i++) {
+        const r = 0.3 - i * 0.012;
+        neck.push(ell(g, skin, 0, 0, 0, r, r, r));
+      }
+      const head = ell(g, skin, 0, 0, 0, 0.34, 0.14, 0.14);
+      const eyes = [-1, 1].map(s => ell(head, eyeMat, 0.5, 0.35, s * 0.8, 0.28, 0.6, 0.6));
+
+      const flippers = [];
+      [[0.4, 0], [-0.7, 1.4]].forEach(([fx, off]) => {
+        [-1, 1].forEach(s => {
+          const p = new THREE.Group();
+          p.position.set(fx, -0.32, s * 0.5);
+          g.add(p);
+          ell(p, skin, -0.1, 0, s * 0.6, 0.28, 0.045, 0.7);
+          flippers.push({ p, s, off });
+        });
+      });
+
+      const ph = rand(0, TAU);
+      return {
+        group: g,
+        animate(t) {
+          const place = (m, i) => {
+            m.position.set(
+              1.0 + i * 0.3,
+              0.15 + i * 0.06 + Math.sin(t * 1.1 - i * 0.45 + ph) * 0.05 * i,
+              Math.sin(t * 0.8 - i * 0.4 + ph) * 0.06 * i
+            );
+          };
+          neck.forEach(place);
+          place(head, NECK);
+          head.position.x += 0.12;
+          head.rotation.z = -0.1 + Math.sin(t * 1.1 + ph) * 0.05;
+          flippers.forEach(f => {
+            f.p.rotation.x = f.s * Math.sin(t * 2.2 - f.off + ph) * 0.55;
+          });
+        }
+      };
+    }
+
+    // --- 10. AMMONITES: logarithmic-spiral shells ---
+    function spiralShellGeometry(turns = 2.6, b = 0.2, rMax = 1.1, segs = 110, radial = 14) {
+      const thetaMax = turns * TAU;
+      const a = rMax / Math.exp(b * thetaMax);
+      const theta0 = 0.4;
+      const pos = [], idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const th = theta0 + (i / segs) * (thetaMax - theta0);
+        const r = a * Math.exp(b * th);
+        const cx = r * Math.cos(th), cy = r * Math.sin(th);
+        const rt = r * 0.36 * (1 + 0.07 * Math.sin(i * 1.2));
+        const nx = Math.cos(th), ny = Math.sin(th);
+        for (let j = 0; j <= radial; j++) {
+          const ph = (j / radial) * TAU;
+          const ox = Math.cos(ph) * rt, oz = Math.sin(ph) * rt * 0.85;
+          pos.push(cx + nx * ox, cy + ny * ox, oz);
+        }
+      }
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < radial; j++) {
+          const p = i * (radial + 1) + j;
+          const q = p + radial + 1;
+          idx.push(p, q, p + 1, q, q + 1, p + 1);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const rEnd = a * Math.exp(b * thetaMax);
+      return { geo, thetaMax, apertureX: rEnd * Math.cos(thetaMax), apertureY: rEnd * Math.sin(thetaMax), rt: rEnd * 0.36 };
+    }
+
+    const ammoShape = spiralShellGeometry();
+    const ammoShellMats = [0xd9a066, 0xc7b08a, 0xb98a5a].map(c => mat(c, { roughness: 0.45, side: THREE.DoubleSide }));
+    const tentMat = mat(0xd68a7a, { roughness: 0.6, emissive: 0x7f1d1d, emissiveIntensity: 0.15 });
+    const tentGeo = new THREE.CylinderGeometry(0.02, 0.035, 0.55, 5);
+
+    function makeAmmonite() {
+      const g = new THREE.Group();
+      const shellGroup = new THREE.Group();
+      shellGroup.add(new THREE.Mesh(ammoShape.geo, pick(ammoShellMats)));
+      const { thetaMax, apertureX, apertureY, rt } = ammoShape;
+      const body = new THREE.Mesh(SPHERE, tentMat);
+      body.position.set(apertureX, apertureY, 0);
+      body.scale.setScalar(rt * 0.85);
+      shellGroup.add(body);
+      const tx = -Math.sin(thetaMax), ty = Math.cos(thetaMax);
+      const nx = Math.cos(thetaMax), ny = Math.sin(thetaMax);
+      const tents = [];
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU;
+        const ox = Math.cos(a) * rt * 0.5, oz = Math.sin(a) * rt * 0.5;
+        const t = new THREE.Mesh(tentGeo, tentMat);
+        t.position.set(apertureX + tx * 0.35 + nx * ox, apertureY + ty * 0.35 + ny * ox, oz);
+        t.rotation.z = thetaMax;
+        shellGroup.add(t);
+        tents.push(t);
+      }
+      shellGroup.rotation.z = -(thetaMax + Math.PI / 2);
+      g.add(shellGroup);
+      g.scale.setScalar(rand(0.9, 1.5));
+      const ph = rand(0, TAU);
+      const baseScale = g.scale.x;
+      return {
+        group: g,
+        animate(t) {
+          const p = Math.sin(t * 2.6 + ph);
+          g.scale.set(baseScale * (1 + p * 0.03), baseScale * (1 - p * 0.03), baseScale);
+          tents.forEach((m, i) => { m.rotation.x = Math.sin(t * 3 + i + ph) * 0.15; });
+        }
+      };
+    }
+
+    // --- 11. ORTHOCONES: straight-shelled nautiloids ---
+    function makeOrthocone() {
+      const g = new THREE.Group();
+      const pts = [];
+      const n = 36, L = 3.2;
+      for (let i = 0; i <= n; i++) {
+        const y = (i / n) * L;
+        const r = (0.04 + (y / L) * 0.34) * (1 + 0.05 * Math.sin(i * 2.6));
+        pts.push(new THREE.Vector2(r, y));
+      }
+      const shellGeo = new THREE.LatheGeometry(pts, 16);
+      shellGeo.rotateZ(-Math.PI / 2);
+      shellGeo.translate(-L / 2, 0, 0);
+      g.add(new THREE.Mesh(shellGeo, mat(0xe0d2ae, { roughness: 0.45 })));
+
+      const hood = new THREE.Mesh(SPHERE, tentMat);
+      hood.position.set(L / 2 + 0.05, 0, 0);
+      hood.scale.setScalar(0.3);
+      g.add(hood);
+
+      const tGeo = new THREE.ConeGeometry(0.03, 0.55, 4);
+      tGeo.rotateZ(-Math.PI / 2);
+      const tents = [];
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * TAU;
+        const t = new THREE.Mesh(tGeo, tentMat);
+        t.position.set(L / 2 + 0.35, Math.cos(a) * 0.2, Math.sin(a) * 0.2);
+        g.add(t);
+        tents.push(t);
+      }
+      const ph = rand(0, TAU);
+      return {
+        group: g,
+        animate(t) {
+          g.children[0].rotation.x = Math.sin(t * 0.5 + ph) * 0.06;
+          tents.forEach((m, i) => { m.rotation.z = Math.sin(t * 2.4 + i + ph) * 0.12; });
+        }
+      };
+    }
+
+    // --- 12. TRILOBITES: seabed crawlers ---
+    const trilobites = [];
+    function makeTrilobite() {
+      const g = new THREE.Group();
+      const body = new THREE.Group();
+      g.add(body);
+      const shellA = mat(0x8b6b45, { flatShading: true, roughness: 0.7 });
+      const shellB = mat(0x6b4f30, { flatShading: true, roughness: 0.7 });
+      const eyeMat = mat(0xfde68a, { emissive: 0xf59e0b, emissiveIntensity: 0.5 });
+
+      half(body, shellA, 0.55, 0, 0, 0.45, 0.22, 0.5);   // cephalon
+      half(body, shellB, 0.7, 0.1, 0, 0.2, 0.16, 0.14);  // glabella
+      [-1, 1].forEach(s => ell(body, eyeMat, 0.64, 0.17, s * 0.27, 0.06, 0.06, 0.06));
+
+      const segs = [];
+      for (let i = 0; i < 8; i++) {
+        segs.push(half(body, i % 2 ? shellA : shellB, 0.2 - i * 0.16, 0, 0, 0.13, 0.19 - i * 0.008, 0.46 - i * 0.035));
+      }
+      half(body, shellA, -1.15, 0, 0, 0.3, 0.15, 0.3);   // pygidium
+
+      const antGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.5, 4);
+      antGeo.rotateZ(Math.PI / 2);
+      antGeo.translate(1.2, 0.05, 0);
+      [-1, 1].forEach(s => {
+        const a = new THREE.Mesh(antGeo, shellB);
+        a.position.z = s * 0.12;
+        a.rotation.y = s * 0.25;
+        body.add(a);
+      });
+      return { group: g, segs };
+    }
+
+    // --- 13. SPAWN LARGE CREATURES ---
+    // Dunkleosteus
+    [[1.4, 0.3], [1.1, 3.4]].forEach(([scale, ph], i) => {
+      const c = makeDunkleosteus();
+      c.group.scale.setScalar(scale);
+      scene.add(c.group);
+      c.swimmer = new Swimmer(c.group, {
+        speed: 2.6, turn: 1.3, phase: ph, ground: 2.0, feedR: 3.5,
+        path: lissajous(0, 5 + i, 0, 14, 2.5, 14, 0.11 + i * 0.02, 0.17, 0.13 + i * 0.015, ph)
+      });
+      creatures.push(c);
+    });
+
+    // Anomalocaris
+    for (let i = 0; i < 3; i++) {
+      const c = makeAnomalocaris();
+      c.group.scale.setScalar(rand(1.0, 1.4));
+      scene.add(c.group);
+      const ph = i * 2.1 + 0.7;
+      c.swimmer = new Swimmer(c.group, {
+        speed: 1.9, turn: 1.8, phase: ph, ground: 1.6, feedR: 2.8 + i * 0.6,
+        path: lissajous(rand(-6, 6), 3.5 + i * 1.3, rand(-6, 6), 12, 2, 12, 0.13, 0.2, 0.15, ph)
+      });
+      creatures.push(c);
+    }
+
+    // Plesiosaurs
+    for (let i = 0; i < 2; i++) {
+      const c = makePlesiosaur();
+      c.group.scale.setScalar(1.4 - i * 0.2);
+      scene.add(c.group);
+      const ph = i * 3.0 + 1.2;
+      c.swimmer = new Swimmer(c.group, {
+        speed: 1.5, turn: 0.9, phase: ph, ground: 2.2, feedR: 5,
+        path: lissajous(0, 7.5 + i * 1.5, 0, 16, 1.8, 15, 0.085 + i * 0.012, 0.14, 0.09, ph)
+      });
+      creatures.push(c);
+    }
+
+    // Ammonites
+    for (let i = 0; i < 9; i++) {
+      const c = makeAmmonite();
+      scene.add(c.group);
+      const ph = rand(0, TAU);
+      c.swimmer = new Swimmer(c.group, {
+        speed: 0.7, turn: 1.2, phase: ph, ground: 1.8, feedR: rand(2, 5),
+        path: lissajous(rand(-14, 14), rand(3, 10), rand(-14, 14), rand(4, 8), 1.6, rand(4, 8), 0.1, 0.18, 0.12, ph)
+      });
+      creatures.push(c);
+    }
+
+    // Orthocones
+    for (let i = 0; i < 5; i++) {
+      const c = makeOrthocone();
+      c.group.scale.setScalar(rand(0.8, 1.4));
+      scene.add(c.group);
+      const ph = rand(0, TAU);
+      c.swimmer = new Swimmer(c.group, {
+        speed: 0.55, turn: 0.9, phase: ph, ground: 2.5, feedR: rand(3, 6),
+        path: lissajous(rand(-12, 12), rand(3, 9), rand(-12, 12), rand(5, 10), 1.5, rand(5, 10), 0.09, 0.15, 0.1, ph)
+      });
+      creatures.push(c);
+    }
+
+    // Trilobites
+    for (let i = 0; i < 26; i++) {
+      const tr = makeTrilobite();
+      const s = rand(0.7, 1.3);
+      tr.group.scale.setScalar(s);
+      tr.x = rand(-22, 22);
+      tr.z = rand(-22, 22);
+      tr.h = rand(0, TAU);
+      tr.speed = rand(0.25, 0.55);
+      tr.ph = rand(0, TAU);
+      scene.add(tr.group);
+      trilobites.push(tr);
+    }
+
+    // --- 14. INSTANCED SCHOOLS ---
+    function makeIchthyosaurGeo() {
+      const parts = [];
+      const body = new THREE.SphereGeometry(1, 10, 8);
+      body.scale(0.2, 0.22, 0.9);
+      parts.push(body);
+      const snout = new THREE.ConeGeometry(0.07, 0.8, 6);
+      snout.rotateX(Math.PI / 2);
+      snout.translate(0, 0, 1.15);
+      parts.push(snout);
+      const dorsal = new THREE.ConeGeometry(0.12, 0.4, 4);
+      dorsal.translate(0, 0.2, 0);
+      dorsal.rotateX(-0.5);
+      dorsal.translate(0, 0.2, 0.05);
+      parts.push(dorsal);
+      const tailUp = new THREE.ConeGeometry(0.1, 0.55, 4);
+      tailUp.translate(0, 0.275, 0);
+      tailUp.rotateX(-0.6);
+      tailUp.translate(0, 0, -0.95);
+      parts.push(tailUp);
+      const tailLo = new THREE.ConeGeometry(0.11, 0.65, 4);
+      tailLo.translate(0, 0.325, 0);
+      tailLo.rotateX(Math.PI + 0.6);
+      tailLo.translate(0, 0, -0.95);
+      parts.push(tailLo);
+      [-1, 1].forEach(s => {
+        const fin = new THREE.ConeGeometry(0.06, 0.45, 4);
+        fin.translate(0, 0.225, 0);
+        fin.rotateZ(-s * Math.PI / 2);
+        fin.translate(s * 0.15, -0.12, 0.3);
+        parts.push(fin);
+      });
+      return mergeGeometries(parts);
+    }
+
+    function makeJawlessGeo() {
+      const parts = [];
+      const body = new THREE.SphereGeometry(1, 8, 6);
+      body.scale(0.12, 0.13, 0.5);
+      parts.push(body);
+      const shield = new THREE.SphereGeometry(1, 8, 6);
+      shield.scale(0.15, 0.12, 0.22);
+      shield.translate(0, 0, 0.35);
+      parts.push(shield);
+      const tail = new THREE.ConeGeometry(0.12, 0.35, 4);
+      tail.translate(0, 0.175, 0);
+      tail.rotateX(-Math.PI / 2);
+      tail.translate(0, 0, -0.45);
+      parts.push(tail);
+      return mergeGeometries(parts);
+    }
+
+    const dummy = new THREE.Object3D();
+    const smoothTgt = new THREE.Vector3();
+
+    class School {
+      constructor(o) {
+        this.count = o.count;
+        this.centers = o.centers;
+        this.o = o;
+        this.rs = o.rScale;
+        const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.2 });
+        this.mesh = new THREE.InstancedMesh(o.geo, m, o.count);
+        this.mesh.frustumCulled = false;
+        scene.add(this.mesh);
+        this.cur = o.centers.map(() => new THREE.Vector3());
+        o.centers.forEach((fn, k) => fn(0, this.cur[k]));
+        this.data = [];
+        const col = new THREE.Color();
+        for (let i = 0; i < o.count; i++) {
+          const sid = i % o.centers.length;
+          this.data.push({
+            sid,
+            angle: rand(0, TAU),
+            radius: rand(o.rMin, o.rMax),
+            h: rand(-o.hSpread, o.hSpread),
+            speed: rand(o.spMin, o.spMax),
+            wob: rand(0, 10),
+            scale: rand(o.scMin, o.scMax)
+          });
+          col.set(o.colors[sid % o.colors.length]);
+          col.offsetHSL(0, 0, rand(-0.05, 0.05));
+          this.mesh.setColorAt(i, col);
+        }
+        this.mesh.instanceColor.needsUpdate = true;
+      }
+      update(dt, t) {
+        const k = 1 - Math.exp(-1.2 * dt);
+        for (let c = 0; c < this.cur.length; c++) {
+          if (feed.active) smoothTgt.copy(bait.position);
+          else this.centers[c](t, smoothTgt);
+          this.cur[c].lerp(smoothTgt, k);
+        }
+        this.rs += ((feed.active ? this.o.feedScale : this.o.rScale) - this.rs) * k;
+        const boost = feed.active ? 1.6 : 1;
+        for (let i = 0; i < this.count; i++) {
+          const f = this.data[i];
+          f.angle += f.speed * boost * dt;
+          const center = this.cur[f.sid];
+          const r = f.radius * this.rs;
+          const x = center.x + Math.cos(f.angle) * r;
+          const z = center.z + Math.sin(f.angle) * r;
+          let y = center.y + f.h + Math.sin(t * 2 + f.wob) * 0.35;
+          const minY = getTerrainHeight(x, z) + 0.7;
+          if (y < minY) y = minY;
+          const na = f.angle + 0.05;
+          const nx = center.x + Math.cos(na) * r;
+          const nz = center.z + Math.sin(na) * r;
+          dummy.position.set(x, y, z);
+          dummy.lookAt(nx, y, nz);
+          dummy.rotateY(Math.sin(t * this.o.wiggleFreq + f.wob) * 0.12);
+          dummy.scale.setScalar(f.scale);
+          dummy.updateMatrix();
+          this.mesh.setMatrixAt(i, dummy.matrix);
+        }
+        this.mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    const schools = [
+      new School({
+        geo: makeIchthyosaurGeo(), count: 36,
+        colors: [0x4b6b86, 0x6b8f9e, 0x5a7a62],
+        rMin: 9, rMax: 20, hSpread: 2.2, spMin: 0.28, spMax: 0.42, scMin: 0.8, scMax: 1.25,
+        rScale: 0.5, feedScale: 0.3, wiggleFreq: 9,
+        centers: [
+          (t, o) => o.set(Math.sin(t * 0.11) * 10, 8 + Math.sin(t * 0.2) * 1.5, Math.cos(t * 0.11) * 10),
+          (t, o) => o.set(Math.cos(t * 0.09 + 2) * 12, 6 + Math.cos(t * 0.17) * 1.5, Math.sin(t * 0.09 + 2) * 12),
+          (t, o) => o.set(Math.sin(t * 0.13 + 4) * 8, 10 + Math.sin(t * 0.15) * 1.2, Math.cos(t * 0.13 + 4) * 8)
+        ]
+      }),
+      new School({
+        geo: makeJawlessGeo(), count: 120,
+        colors: [0xd6c49a, 0xa8b98e, 0xc9a37a],
+        rMin: 4, rMax: 12, hSpread: 2.0, spMin: 0.4, spMax: 0.7, scMin: 0.7, scMax: 1.3,
+        rScale: 0.5, feedScale: 0.35, wiggleFreq: 14,
+        centers: [
+          (t, o) => o.set(Math.sin(t * 0.4) * 8, 4 + Math.sin(t * 0.7) * 1.5, Math.cos(t * 0.4) * 8),
+          (t, o) => o.set(Math.cos(t * 0.35) * 10, 7 + Math.cos(t * 0.5) * 1.5, Math.sin(t * 0.35) * 10),
+          (t, o) => o.set(Math.sin(t * 0.5 + 2) * 7, 2.8, Math.cos(t * 0.5 + 2) * 7)
+        ]
+      })
+    ];
+
+    // --- 15. ANCIENT JELLYFISH ---
+    const jellies = [];
+    const jellyMat = new THREE.MeshPhysicalMaterial({
+      color: 0x5eead4, emissive: 0x0d9488, emissiveIntensity: 0.6,
+      transparent: true, opacity: 0.7, roughness: 0.15, side: THREE.DoubleSide, depthWrite: false
+    });
+    for (let i = 0; i < 8; i++) {
+      const group = new THREE.Group();
+      group.add(new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 12, 0, TAU, 0, Math.PI * 0.55), jellyMat));
+      for (let t = 0; t < 6; t++) {
+        const tentacle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.005, 1.8, 4), jellyMat);
+        const a = (t / 6) * TAU;
+        tentacle.position.set(Math.cos(a) * 0.3, -0.8, Math.sin(a) * 0.3);
+        group.add(tentacle);
+      }
+      group.position.set(rand(-14, 14), rand(3, 13), rand(-14, 14));
+      group.userData = { phase: rand(0, TAU), baseY: group.position.y };
+      scene.add(group);
+      jellies.push(group);
+    }
+
+    // --- 16. MARINE SNOW ---
+    const particleCount = 500;
+    const pGeo = new THREE.BufferGeometry();
+    const pPositions = new Float32Array(particleCount * 3);
+    const pSpeeds = new Float32Array(particleCount);
+    for (let i = 0; i < particleCount; i++) {
+      pPositions[i * 3] = rand(-25, 25);
+      pPositions[i * 3 + 1] = rand(-3, 18);
+      pPositions[i * 3 + 2] = rand(-25, 25);
+      pSpeeds[i] = rand(0.15, 0.5);
+    }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+    const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xcdebd6, size: 0.13, transparent: true, opacity: 0.55 }));
+    particles.frustumCulled = false;
+    scene.add(particles);
+
+    // --- 17. UI: CINEMA MODE & FEEDING ---
+    let cinemaMode = true;
+    const btnCinema = document.getElementById('btnCinema');
+    function setCinema(on) {
+      cinemaMode = on;
+      btnCinema.textContent = `Cinema Mode: ${cinemaMode ? 'ON' : 'OFF'}`;
+      btnCinema.classList.toggle('active', cinemaMode);
+    }
+    btnCinema.addEventListener('click', () => setCinema(!cinemaMode));
+    controls.addEventListener('start', () => { if (cinemaMode) setCinema(false); });
+
+    document.getElementById('btnFeed').addEventListener('click', () => {
+      feed.active = true;
+      feed.timer = 16;
+      feed.target.set(rand(-7, 7), rand(3, 5.5), rand(-7, 7));
+      bait.position.set(feed.target.x, 16, feed.target.z);
+      bait.visible = true;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- 18. ANIMATION LOOP ---
+    const clock = new THREE.Clock();
+    let time = 0;
+    const camGoal = new THREE.Vector3();
+    const tgtGoal = new THREE.Vector3(0, 2, 0);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      time += dt;
+      const t = time;
+
+      // Cinema camera glide
+      if (cinemaMode) {
+        const a = t * 0.1;
+        camGoal.set(Math.sin(a) * 25, 6 + Math.sin(t * 0.25) * 2.5, Math.cos(a) * 25);
+        const k = 1 - Math.exp(-2.5 * dt);
+        camera.position.lerp(camGoal, k);
+        controls.target.lerp(tgtGoal, k);
+      }
+      controls.update();
+
+      // Carcass sinks, then fades out
+      if (feed.active) {
+        feed.timer -= dt;
+        bait.position.y = Math.max(feed.target.y, bait.position.y - dt * 3);
+        bait.rotation.y += dt;
+        bait.scale.setScalar(1 + Math.sin(t * 6) * 0.06);
+        if (feed.timer <= 0) {
+          feed.active = false;
+          bait.visible = false;
+        }
+      }
+
+      // Light shafts
+      rays.forEach(r => {
+        r.rotation.z = r.userData.rz + Math.sin(t * 0.2 + r.userData.ph) * 0.03;
+        r.rotation.x = r.userData.rx + Math.cos(t * 0.17 + r.userData.ph) * 0.03;
+      });
+
+      // Algae & crinoids
+      kelpStrands.forEach(kelp => {
+        const posAttr = kelp.geometry.attributes.position;
+        const base = kelp.userData.baseGeo;
+        const phase = kelp.userData.phase;
+        for (let i = 0; i < posAttr.count; i++) {
+          const y = base[i * 3 + 1];
+          posAttr.setX(i, base[i * 3] + Math.sin(t * 1.5 + phase + y * 0.4) * (y * 0.08));
+        }
+        posAttr.needsUpdate = true;
+      });
+      crinoids.forEach(c => {
+        c.rotation.z = Math.sin(t * 1.1 + c.userData.phase) * c.userData.amp;
+        c.rotation.x = Math.cos(t * 0.9 + c.userData.phase) * c.userData.amp * 0.7;
+      });
+
+      // Big animals
+      creatures.forEach(c => {
+        if (c.swimmer) c.swimmer.update(dt, t);
+        c.animate(t, dt);
+      });
+
+      // Trilobites crawl the seabed
+      trilobites.forEach(tr => {
+        tr.h += Math.sin(t * 0.4 + tr.ph) * 0.6 * dt;
+        const d = Math.hypot(tr.x, tr.z);
+        if (d > 22) {
+          const toC = Math.atan2(-tr.z, -tr.x);
+          const diff = Math.atan2(Math.sin(toC - tr.h), Math.cos(toC - tr.h));
+          tr.h += diff * 1.5 * dt;
+        }
+        const sp = tr.speed * (feed.active ? 1.5 : 1);
+        tr.x += Math.cos(tr.h) * sp * dt;
+        tr.z += Math.sin(tr.h) * sp * dt;
+        const y = getTerrainHeight(tr.x, tr.z);
+        const y2 = getTerrainHeight(tr.x + Math.cos(tr.h) * 0.5, tr.z + Math.sin(tr.h) * 0.5);
+        tr.group.position.set(tr.x, y, tr.z);
+        tr.group.rotation.set(0, -tr.h, Math.atan2(y2 - y, 0.5));
+        tr.segs.forEach((s, i) => { s.position.y = Math.sin(t * 6 + i * 0.7 + tr.ph) * 0.012; });
+      });
+
+      // Schools
+      schools.forEach(s => s.update(dt, t));
+
+      // Jellyfish pulse
+      jellies.forEach(j => {
+        const pulse = Math.sin(t * 2.2 + j.userData.phase);
+        j.scale.set(1 + pulse * 0.12, 1 - pulse * 0.15, 1 + pulse * 0.12);
+        j.position.y = j.userData.baseY + Math.sin(t * 0.8 + j.userData.phase) * 1.2;
+      });
+
+      // Marine snow drifts down
+      const pArr = particles.geometry.attributes.position.array;
+      for (let i = 0; i < particleCount; i++) {
+        pArr[i * 3 + 1] -= pSpeeds[i] * dt;
+        pArr[i * 3] += Math.sin(t * 0.5 + i) * 0.1 * dt;
+        if (pArr[i * 3 + 1] < -6) pArr[i * 3 + 1] = 18;
+      }
+      particles.geometry.attributes.position.needsUpdate = true;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
