@@ -575,6 +575,12 @@
         this.g = mesh.geometry;
         this.base = this.g.attributes.position.array.slice();
         this.comps = comps;
+        // Frustum culling with a padded static bound: undulation offsets
+        // stay well inside the +1.5 margin, so the CPU-deformed body can
+        // be culled safely when off-screen (incl. the shadow pass).
+        this.g.computeBoundingSphere();
+        this.g.boundingSphere.radius += 1.5;
+        mesh.frustumCulled = true;
       }
       off(x, t, axis) {
         let v = 0;
