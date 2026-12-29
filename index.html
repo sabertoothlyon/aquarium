@@ -60,6 +60,12 @@
     body.sub #windowFrame { display:none; }
     @media (max-width:560px){ #windowFrame{box-shadow: inset 0 0 0 9px rgba(8,32,48,.92), inset 0 0 0 11px rgba(140,220,245,.28), inset 0 -40px 60px -28px rgba(2,18,30,.75), inset 0 28px 46px -28px rgba(2,18,30,.55);} #visitors{height:72px} }
     @media (max-width:560px){ #title span{display:none} #guide{bottom:calc(env(safe-area-inset-bottom) + 72px)} }
+    #loading { position:absolute; inset:0; z-index:30; display:flex; flex-direction:column; gap:10px;
+      align-items:center; justify-content:center; background:linear-gradient(#0b83b8,#075a86);
+      transition:opacity .45s ease; }
+    #loading.done { opacity:0; pointer-events:none; }
+    #loading b { letter-spacing:.22em; font-size:.95rem; color:#fff; }
+    #loading span { font-size:.75rem; color:#bdefff; letter-spacing:.08em; }
   </style>
 </head>
 <body>
@@ -73,6 +79,7 @@
       </g>
     </svg>
   </div>
+  <div id="loading" role="status"><b>PALEO SEAS</b><span>Filling the tank…</span></div>
   <div id="title"><h1>PALEO SEAS</h1><span>Drag to look · scroll to lean in</span></div>
   <div id="hud">DEPTH <b id="hudDepth">0 m</b><br>SPEED <b id="hudSpeed">0 kn</b></div>
   <div id="guide">
@@ -787,8 +794,8 @@
 
       return {
         group: g,
-        animate(t) {
-          und.update(t);
+        animate(t, dt, undue) {
+          if (undue !== false) und.update(t);   // far creatures undulate on a slower cadence (LOD)
           if (headPiv) {
             und.place(headPiv, 0, 0, 0, t);
             headPiv.rotation.z += (sp.headPitch || 0) + Math.sin(t * 0.9 + ph) * 0.03;
@@ -1029,8 +1036,8 @@
       const ph = rand(0, TAU);
       return {
         group: g,
-        animate(t) {
-          und.update(t); und.place(headPiv, 0, 0, 0, t);
+        animate(t, dt, undue) {
+          if (undue !== false) und.update(t); und.place(headPiv, 0, 0, 0, t);
           head.jaw.rotation.z = -(.04 + .1 * (.5 + .5 * Math.sin(t * 1.2 + ph)));
           legs.forEach(l => {
             const a = t * 2.4 + ph + (l.s > 0 ? 0 : Math.PI);
@@ -1479,6 +1486,15 @@
     const dummy = new THREE.Object3D();
     const smoothTgt = new THREE.Vector3();
 
+    // Spatial hash for boid neighbor search: fixed grid over the tank,
+    // cell size = neighbor radius (3), head/next linked lists in pooled
+    // typed arrays. Zero allocation per frame; neighbor set is identical
+    // to the old O(n^2) scan (27 cells around each boid).
+    const GRID = { gx: 22, gy: 8, gz: 22, cell: 3, ox: -33, oy: -3, oz: -33 };
+    const gridHead = new Int32Array(GRID.gx * GRID.gy * GRID.gz).fill(-1);
+    const gridUsed = new Int32Array(1024);
+    const predPos = new Float32Array(512);   // visible-creature positions, refreshed per school step
+
     class School {
       constructor(o) {
         this.count = o.count; this.centers = o.centers; this.o = o; this.rs = o.rScale;
@@ -1498,44 +1514,88 @@
           this.mesh.setColorAt(i, col);
         }
         this.mesh.instanceColor.needsUpdate = true;
+        // pooled scratch for the grid step (sized once, reused every frame)
+        this.next = new Int32Array(o.count);
+        this.cellOf = new Int32Array(o.count * 3);
+        this.force = new Float32Array(o.count * 3);
       }
       update(dt, t) {
-        // True boids: separation / alignment / cohesion + center attraction + predator avoidance
+        // True boids: separation / alignment / cohesion + center attraction + predator avoidance.
+        // Neighbor search via the spatial hash above; only the rendered
+        // (density) count is simulated. Forces are computed from a snapshot
+        // of positions/velocities, then integrated (order-independent).
         const k = 1 - Math.exp(-1.2 * dt);
         for (let c = 0; c < this.cur.length; c++) {
           if (feed.active) smoothTgt.copy(bait.position); else this.centers[c](t, smoothTgt);
           this.cur[c].lerp(smoothTgt, k);
         }
-        const N = this.count, R2 = 9, SEP2 = 1.44;
+        const N = this.mesh.count, R2 = 9, SEP2 = 1.44, data = this.data;
+        const { gx: GX, gy: GY, gz: GZ, cell: CELL, ox: OX, oy: OY, oz: OZ } = GRID;
+        let used = 0;
         for (let i = 0; i < N; i++) {
-          const f = this.data[i];
-          let sx=0,sy=0,sz=0, ax=0,ay=0,az=0, cx=0,cy=0,cz=0, nn=0;
-          for (let j = 0; j < N; j++) {
-            if (j === i) continue;
-            const g = this.data[j];
-            const dx=f.p.x-g.p.x, dy=f.p.y-g.p.y, dz=f.p.z-g.p.z, d2=dx*dx+dy*dy+dz*dz;
-            if (d2 < R2) { nn++; ax+=g.v.x; ay+=g.v.y; az+=g.v.z; cx+=g.p.x; cy+=g.p.y; cz+=g.p.z;
-              if (d2 < SEP2 && d2 > 1e-5) { const w=1/d2; sx+=dx*w; sy+=dy*w; sz+=dz*w; } }
+          const p = data[i].p;
+          let cx = ((p.x - OX) / CELL) | 0, cy = ((p.y - OY) / CELL) | 0, cz = ((p.z - OZ) / CELL) | 0;
+          cx = cx < 0 ? 0 : cx >= GX ? GX - 1 : cx;
+          cy = cy < 0 ? 0 : cy >= GY ? GY - 1 : cy;
+          cz = cz < 0 ? 0 : cz >= GZ ? GZ - 1 : cz;
+          const c = (cy * GZ + cz) * GX + cx;
+          if (gridHead[c] === -1) gridUsed[used++] = c;
+          this.next[i] = gridHead[c]; gridHead[c] = i;
+          this.cellOf[i * 3] = cx; this.cellOf[i * 3 + 1] = cy; this.cellOf[i * 3 + 2] = cz;
+        }
+        // predator positions once per step, visible creatures only
+        // (density-hidden animals no longer scare the schools)
+        let np = 0;
+        for (const c of creatures) {
+          if (!c.group.visible) continue;
+          const cp = c.group.position;
+          predPos[np++] = cp.x; predPos[np++] = cp.y; predPos[np++] = cp.z;
+        }
+        for (let i = 0; i < N; i++) {
+          const f = data[i], px = f.p.x, py = f.p.y, pz = f.p.z;
+          let sx = 0, sy = 0, sz = 0, ax = 0, ay = 0, az = 0, cx2 = 0, cy2 = 0, cz2 = 0, nn = 0;
+          const ccx = this.cellOf[i * 3], ccy = this.cellOf[i * 3 + 1], ccz = this.cellOf[i * 3 + 2];
+          for (let gy = Math.max(0, ccy - 1); gy <= Math.min(GY - 1, ccy + 1); gy++)
+          for (let gz = Math.max(0, ccz - 1); gz <= Math.min(GZ - 1, ccz + 1); gz++)
+          for (let gx = Math.max(0, ccx - 1); gx <= Math.min(GX - 1, ccx + 1); gx++) {
+            let j = gridHead[(gy * GZ + gz) * GX + gx];
+            while (j !== -1) {
+              if (j !== i) {
+                const g = data[j];
+                const dx = px - g.p.x, dy = py - g.p.y, dz = pz - g.p.z, d2 = dx * dx + dy * dy + dz * dz;
+                if (d2 < R2) { nn++; ax += g.v.x; ay += g.v.y; az += g.v.z; cx2 += g.p.x; cy2 += g.p.y; cz2 += g.p.z;
+                  if (d2 < SEP2 && d2 > 1e-5) { const w = 1 / d2; sx += dx * w; sy += dy * w; sz += dz * w; } }
+              }
+              j = this.next[j];
+            }
           }
           const ctr = this.cur[f.sid];
-          let fx = sx*2.2 + (ctr.x-f.p.x)*0.06, fy = sy*2.2 + (ctr.y+f.h-f.p.y)*0.10, fz = sz*2.2 + (ctr.z-f.p.z)*0.06;
-          if (nn) { fx += (ax/nn-f.v.x)*0.9 + (cx/nn-f.p.x)*0.05; fy += (ay/nn-f.v.y)*0.9 + (cy/nn-f.p.y)*0.05; fz += (az/nn-f.v.z)*0.9 + (cz/nn-f.p.z)*0.05; }
-          for (const c of creatures) {
-            const cp = c.group.position, dx=f.p.x-cp.x, dy=f.p.y-cp.y, dz=f.p.z-cp.z, d2=dx*dx+dy*dy+dz*dz;
-            if (d2 < 36 && d2 > 0.01) { const w=14/d2; fx+=dx*w; fy+=dy*w*0.6; fz+=dz*w; }
+          let fx = sx * 2.2 + (ctr.x - px) * 0.06, fy = sy * 2.2 + (ctr.y + f.h - py) * 0.10, fz = sz * 2.2 + (ctr.z - pz) * 0.06;
+          if (nn) { fx += (ax / nn - f.v.x) * 0.9 + (cx2 / nn - px) * 0.05; fy += (ay / nn - f.v.y) * 0.9 + (cy2 / nn - py) * 0.05; fz += (az / nn - f.v.z) * 0.9 + (cz2 / nn - pz) * 0.05; }
+          for (let q = 0; q < np; q += 3) {
+            const dx = px - predPos[q]; if (dx > 6 || dx < -6) continue;
+            const dy = py - predPos[q + 1]; if (dy > 6 || dy < -6) continue;
+            const dz = pz - predPos[q + 2]; if (dz > 6 || dz < -6) continue;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < 36 && d2 > 0.01) { const w = 14 / d2; fx += dx * w; fy += dy * w * 0.6; fz += dz * w; }
           }
-          if (feed.active) { fx += (bait.position.x-f.p.x)*0.08; fy += (bait.position.y-f.p.y)*0.08; fz += (bait.position.z-f.p.z)*0.08; }
-          f.v.x += fx*dt; f.v.y += fy*dt; f.v.z += fz*dt;
-          const sp = f.v.length() || 1, want = (2.2 + f.speed*3) * (feed.active?1.5:1);
-          f.v.multiplyScalar((sp + (want-sp)*Math.min(1,dt*2)) / sp);
+          if (feed.active) { fx += (bait.position.x - px) * 0.08; fy += (bait.position.y - py) * 0.08; fz += (bait.position.z - pz) * 0.08; }
+          this.force[i * 3] = fx; this.force[i * 3 + 1] = fy; this.force[i * 3 + 2] = fz;
+        }
+        for (let u = 0; u < used; u++) gridHead[gridUsed[u]] = -1;
+        for (let i = 0; i < N; i++) {
+          const f = data[i];
+          f.v.x += this.force[i * 3] * dt; f.v.y += this.force[i * 3 + 1] * dt; f.v.z += this.force[i * 3 + 2] * dt;
+          const sp = f.v.length() || 1, want = (2.2 + f.speed * 3) * (feed.active ? 1.5 : 1);
+          f.v.multiplyScalar((sp + (want - sp) * Math.min(1, dt * 2)) / sp);
           f.p.addScaledVector(f.v, dt);
           const minY = getTerrainHeight(f.p.x, f.p.z) + 0.8;
-          if (f.p.y < minY) { f.p.y = minY; f.v.y = Math.abs(f.v.y)*0.6; }
-          if (f.p.y > 20) f.v.y -= dt*2;
+          if (f.p.y < minY) { f.p.y = minY; f.v.y = Math.abs(f.v.y) * 0.6; }
+          if (f.p.y > 20) f.v.y -= dt * 2;
           const rr = Math.hypot(f.p.x, f.p.z);
-          if (rr > 30) { f.v.x -= f.p.x/rr*dt*3; f.v.z -= f.p.z/rr*dt*3; }
+          if (rr > 30) { f.v.x -= f.p.x / rr * dt * 3; f.v.z -= f.p.z / rr * dt * 3; }
           dummy.position.copy(f.p);
-          dummy.lookAt(f.p.x+f.v.x, f.p.y+f.v.y, f.p.z+f.v.z);
+          dummy.lookAt(f.p.x + f.v.x, f.p.y + f.v.y, f.p.z + f.v.z);
           dummy.rotateY(Math.sin(t * this.o.wiggleFreq + f.wob) * 0.18);
           dummy.scale.setScalar(f.scale);
           dummy.updateMatrix();
@@ -1965,7 +2025,7 @@
     renderer.domElement.addEventListener('pointerup', lookEnd);
     renderer.domElement.addEventListener('pointercancel', lookEnd);
 
-    const _fwd = new THREE.Vector3(), _camGoal = new THREE.Vector3(), _look = new THREE.Vector3();
+    const _fwd = new THREE.Vector3(), _camGoal = new THREE.Vector3(), _look = new THREE.Vector3(), _subTarget = new THREE.Vector3();
     function updateSub(dt, t) {
       if (!subState.on) return;
       const k = subState.keys;
@@ -1976,7 +2036,7 @@
       subState.yaw += turn * 1.15 * dt;
       subState.pitch = lerp(subState.pitch, clamp(-thrust * 0.10 - rise * 0.16, -0.35, 0.35), Math.min(1, dt * 3));
       _fwd.set(Math.sin(subState.yaw), 0, Math.cos(subState.yaw));
-      const target = _fwd.clone().multiplyScalar(thrust * 7.5 * boost);
+      const target = _subTarget.copy(_fwd).multiplyScalar(thrust * 7.5 * boost);   // pooled, no per-frame clone
       target.y = rise * 3.4;
       subState.vel.lerp(target, Math.min(1, dt * 1.8));
       sub.position.addScaledVector(subState.vel, dt);
@@ -2009,7 +2069,7 @@
     // 21. ANIMATION LOOP
     // =====================================================================
     const clock = new THREE.Clock();
-    let time = 0;
+    let time = 0, frame = 0;
     const camGoal = new THREE.Vector3();
     const tgtGoal = new THREE.Vector3(0, 2, 0);
     const kelpAmp = REDUCE_MOTION ? 0.3 : 1;
@@ -2017,7 +2077,7 @@
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
-      time += dt;
+      time += dt; frame++;
       const t = time;
       U.time.value = REDUCE_MOTION ? 7.0 : t;     // caustics / fog drift / water waves freeze for reduced motion
 
@@ -2066,7 +2126,23 @@
         c.rotation.x = Math.cos(t * 0.9 + c.userData.phase) * c.userData.amp * 0.7;
       });
 
-      creatures.forEach(c => { if (c.swimmer) c.swimmer.update(dt, t); c.animate(t, dt); });
+      // LOD cadence for the CPU vertex undulation (the priciest per-creature
+      // CPU work: full position rewrite + computeVertexNormals + re-upload).
+      // Near the camera it runs every frame; farther out every 2nd/3rd
+      // frame, staggered by index so the cost spreads evenly. Limb/head
+      // animation and swimming still run every frame, and hidden
+      // (density-off) creatures skip animation entirely.
+      for (let ci = 0; ci < creatures.length; ci++) {
+        const c = creatures[ci];
+        if (!c.group.visible) continue;
+        if (c.swimmer) c.swimmer.update(dt, t);
+        const dx = c.group.position.x - camera.position.x;
+        const dy = c.group.position.y - camera.position.y;
+        const dz = c.group.position.z - camera.position.z;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        const every = d2 < 900 ? 1 : d2 < 2500 ? 2 : 3;   // <30u, <50u, beyond
+        c.animate(t, dt, every === 1 || (frame + ci) % every === 0);
+      }
 
       trilobites.forEach((tr, i) => {
         tr.h += Math.sin(t * 0.4 + tr.ph) * 0.6 * dt;
@@ -2104,7 +2180,28 @@
 
       if (quality === 'high') composer.render(); else renderer.render(scene, camera);
     }
-    animate();
+    // Precompile every material program (incl. shadow-depth variants and
+    // the post chain's first render) behind the loading veil, so the first
+    // visible frames don't hitch on shader compilation. The veil also
+    // covers module/CDN load time, since it is plain HTML/CSS.
+    if (renderer.compileAsync) {
+      // timeout race: the veil must never trap the visitor if async
+      // compilation stalls on some driver
+      Promise.race([
+        renderer.compileAsync(scene, camera),
+        new Promise(r => setTimeout(r, 2500))
+      ]).catch(() => {}).finally(startLoop);
+    } else { renderer.compile(scene, camera); startLoop(); }
+    let started = false;
+    function startLoop() {
+      if (started) return; started = true;
+      animate();
+      const veil = document.getElementById('loading');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        veil.classList.add('done');
+        setTimeout(() => veil.remove(), 600);
+      }));
+    }
   </script>
 </body>
 </html>
