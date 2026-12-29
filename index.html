@@ -229,6 +229,7 @@
       uniform float uNoiseScale, uNoiseAmp, uBump, uRoughVar, uSss, uRim, uCaus, uGroundAO, uSeabed;
       varying vec3 vObjP;
       varying vec3 vWP;
+      float gEdge = 1.0; float gCell = 0.0;
 
       float h31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float vn3(vec3 x){
@@ -260,7 +261,8 @@
           vec3 o = vec3(h31(ip+g), h31(ip+g+19.1), h31(ip+g+47.7));
           float d = length(g + o - fp);
           if (d < f1) { f2 = f1; f1 = d; cid = o.x; } else if (d < f2) { f2 = d; } }
-        diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.0, 0.16, f2 - f1)) * (0.92 + 0.16 * cid); }
+        gEdge = f2 - f1; gCell = cid;
+        diffuseColor.rgb *= mix(0.62, 1.02, smoothstep(0.0, 0.16, gEdge)) * (0.88 + 0.24 * cid); }
       diffuseColor.rgb *= 1.0 + (hN - 0.47) * 2.0 * uNoiseAmp;
       diffuseColor.rgb *= mix(0.82, 1.0, smoothstep(0.18, 0.5, hN));`;
 
@@ -268,7 +270,7 @@
     const FRAG_ROUGH = `
       float rN = 0.5;
       if (uHi > 0.5) rN = fbm3(vObjP * uNoiseScale * 0.45 + 11.3);
-      roughnessFactor = clamp(roughnessFactor + (rN - 0.47) * uRoughVar * 2.0, 0.05, 1.0);
+      roughnessFactor = clamp(roughnessFactor + (rN - 0.47) * uRoughVar * 2.0 + (gCell - 0.5) * 0.18 - smoothstep(0.16, 0.0, gEdge) * 0.12, 0.05, 1.0);
       if (uSeabed > 0.5) {
         float wet = max(1.0 - smoothstep(-5.3, -3.6, vWP.y), smoothstep(0.55, 0.66, rN) * 0.8);
         roughnessFactor = clamp(mix(0.96, 0.28, wet) + (hN - 0.47) * 0.25, 0.05, 1.0);
@@ -278,7 +280,8 @@
     const FRAG_BUMP = `
       if (uHi > 0.5 && uBump > 0.0) {
         float bumpFade = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition));
-        vec2 dH = vec2(dFdx(hN), dFdy(hN)) * uBump * bumpFade * 12.0;
+        float scaleH = smoothstep(0.0, 0.16, gEdge) * 0.6 + gCell * 0.25;
+        vec2 dH = vec2(dFdx(hN + scaleH), dFdy(hN + scaleH)) * uBump * bumpFade * 14.0;
         vec3 sX = normalize(dFdx(-vViewPosition));
         vec3 sY = normalize(dFdy(-vViewPosition));
         vec3 R1 = cross(sY, normal);
@@ -443,7 +446,7 @@
     // =====================================================================
     // 6. GEOMETRY TOOLKIT
     // =====================================================================
-    const SPHERE = new THREE.SphereGeometry(1, 14, 10);
+    const SPHERE = new THREE.SphereGeometry(1, 20, 14);
     const HEMI = new THREE.SphereGeometry(1, 12, 8, 0, TAU, 0, Math.PI / 2);
 
     function ell(parent, m, x, y, z, sx, sy, sz) {
@@ -509,19 +512,38 @@
 
     // Lofted body along -x (head at +x) with countershading baked as vertex colours.
     function loft(keys, o = {}) {
-      const n = o.rings || 30, R = o.radial || 18;
+      const n = o.rings || 36, R = o.radial || 22;
       const x0 = keys[0][0], x1 = keys[keys.length - 1][0];
       const pos = [], col = [], idx = [];
       const top = new THREE.Color(o.top === undefined ? 0x556677 : o.top);
       const bel = new THREE.Color(o.belly === undefined ? 0xcccccc : o.belly);
       const c = new THREE.Color();
+      const seed = (o.seed === undefined ? Math.abs(x0 * 7.3 + x1 * 3.1) : o.seed);
       for (let i = 0; i <= n; i++) {
         const x = x0 + (x1 - x0) * i / n;
         const k = sampleAt(keys, x);
         for (let j = 0; j <= R; j++) {
           const a = j / R * TAU - Math.PI / 2, s = Math.sin(a), co = Math.cos(a);
-          pos.push(x, k[2] + (s >= 0 ? k[1] : k[3]) * s, k[0] * co);
+          // anatomical breakup: muscle masses, rib undulation, dorsal ridge,
+          // lateral line groove, skin folds, left/right asymmetry
+          const side = Math.abs(co);
+          let disp = 1
+            + 0.028 * Math.sin(x * 2.1 + seed + s * 2.0) * side
+            + 0.02 * Math.sin(x * 5.3 + seed * 2.0) * Math.max(0, s)
+            + 0.035 * Math.exp(-Math.pow((s - 0.92) * 4.5, 2))          // dorsal ridge
+            - 0.03 * Math.exp(-Math.pow((s - 0.05) * 6.0, 2)) * side   // lateral line
+            + 0.018 * Math.sin(x * 9.0 + co * 3.0 + seed)               // fine folds
+            + (co > 0 ? 0.012 : -0.008) * Math.sin(x * 1.7 + seed);     // asymmetry
+          const yy = k[2] + (s >= 0 ? k[1] : k[3]) * s * disp;
+          const zz = k[0] * co * disp;
+          pos.push(x, yy, zz);
           c.copy(bel).lerp(top, sstep(o.b0 === undefined ? -0.3 : o.b0, o.b1 === undefined ? 0.35 : o.b1, s));
+          // mottled countershading + faint vertical barring on the flanks
+          const mot = 0.9 + 0.1 * Math.sin(x * 3.7 + seed + Math.sin(a * 3.0) * 1.6)
+                    + 0.05 * Math.sin(x * 11.0 + a * 5.0);
+          c.multiplyScalar(mot);
+          if (s > -0.1 && s < 0.75) c.multiplyScalar(1 - 0.10 * Math.max(0, Math.sin(x * 2.6 + seed)) * side);
+          if (Math.abs(s - 0.05) < 0.05) c.multiplyScalar(0.82);        // lateral line shadow
           if (o.tint) o.tint(x, s, co, c);
           col.push(c.r, c.g, c.b);
         }
@@ -625,7 +647,7 @@
     // =====================================================================
     // 7. SHARED CREATURE MATERIALS
     // =====================================================================
-    const SKIN = mat(0xffffff, { vertexColors: true, roughness: 0.46 }, { noise: 8, amp: 0.2, bump: 0.5, rv: 0.3, rim: 0.5, caus: 0.6 });
+    const SKIN = mat(0xffffff, { vertexColors: true, roughness: 0.38 }, { noise: 9, amp: 0.24, bump: 0.75, rv: 0.35, rim: 0.55, caus: 0.6, sss: 0.38, sssCol: [1, 0.72, 0.5] });
     const BONE = mat(0xf0e6c8, { roughness: 0.32 }, { noise: 16, amp: 0.12, bump: 0.15, rim: 0.2 });
     const EYE = mat(0xe8c15a, { roughness: 0.15, emissive: 0x8a5a00, emissiveIntensity: 0.5 }, { rim: 0, bump: 0, gao: 0 });
     const CORNEA = new THREE.MeshPhysicalMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.28, roughness: 0.05, clearcoat: 1 });
@@ -666,15 +688,18 @@
 
       for (const T of [].concat(o.teeth || [])) {
         if (!(T.n > 0)) continue;
+        // Teeth embedded INSIDE the jaw line: bases buried in the skull/jaw
+        // (y well above the mouth line, z well inside the cross-section),
+        // only the tips crossing the mouth line when the jaw gapes.
         g.add(new THREE.Mesh(teethRow({
-          n: T.n, x0: L * T.x0, x1: L * T.x1, len: T.len, rad: T.rad, down: true, blade: T.blade,
-          y: x => { const k = sampleAt(skull, x); return k[2] - k[3] * 0.78; },
-          z: x => sampleAt(skull, x)[0] * 0.62
+          n: T.n, x0: L * T.x0, x1: L * T.x1, len: T.len, rad: T.rad * 0.85, down: true, blade: T.blade,
+          y: x => { const k = sampleAt(skull, x); return k[2] - k[3] * 0.42; },
+          z: x => sampleAt(skull, x)[0] * 0.40
         }), BONE));
         jaw.add(new THREE.Mesh(teethRow({
-          n: T.n, x0: L * T.x0, x1: L * T.x1, len: T.len * 0.9, rad: T.rad, down: false, blade: T.blade, phase: 0.5,
-          y: x => sampleAt(jawKeys, x)[1] * 0.78,
-          z: x => sampleAt(jawKeys, x)[0] * 0.6
+          n: T.n, x0: L * T.x0, x1: L * T.x1, len: T.len * 0.85, rad: T.rad * 0.8, down: false, blade: T.blade, phase: 0.5,
+          y: x => sampleAt(jawKeys, x)[1] * 0.35,
+          z: x => sampleAt(jawKeys, x)[0] * 0.38
         }), BONE));
       }
 
@@ -696,6 +721,15 @@
         ns.position.set(nx, nk[2] + nk[1] * 0.8, s * nk[0] * 0.38); ns.scale.set(wm * 0.07, wm * 0.035, wm * 0.05);
         g.add(ns);
       }
+      // brow ridges + cheek/jaw muscles + throat, half-buried in the skull
+      const hm2 = finMat(o.top);
+      for (const s of [-1, 1]) {
+        const bk = sampleAt(skull, ex);
+        ell(g, hm2, ex + L * 0.03, bk[2] + bk[1] * 0.82, s * bk[0] * 0.62, L * 0.10, hm * 0.16, wm * 0.22);
+        const ck = sampleAt(skull, L * 0.22);
+        ell(g, hm2, L * 0.22, ck[2] - ck[3] * 0.25, s * ck[0] * 0.72, L * 0.16, hm * 0.34, wm * 0.30);
+      }
+      ell(g, finMat(o.belly), L * 0.35, -hm * 0.62, 0, L * 0.30, hm * 0.30, wm * 0.55);
       if (o.beak) {   // hooked turtle beak
         const b = new THREE.Mesh(new THREE.ConeGeometry(wm * 0.45, L * 0.32, 6), BONE);
         b.rotation.z = -Math.PI / 2 - 0.35; b.position.set(L * 0.98, -hm * 0.15, 0); g.add(b);
@@ -757,7 +791,8 @@
           und.update(t);
           if (headPiv) {
             und.place(headPiv, 0, 0, 0, t);
-            headPiv.rotation.z += sp.headPitch || 0;
+            headPiv.rotation.z += (sp.headPitch || 0) + Math.sin(t * 0.9 + ph) * 0.03;
+            headPiv.rotation.y += Math.sin(t * 0.7 + ph * 1.7) * 0.04;
             head.jaw.rotation.z = -((sp.jawOpen0 === undefined ? 0.04 : sp.jawOpen0) + (sp.jawOpenA === undefined ? 0.12 : sp.jawOpenA) * (0.5 + 0.5 * Math.sin(t * 1.3 + ph)));
           }
           for (const { piv, shd, L, s } of limbs) {
@@ -766,8 +801,8 @@
             shd.rotation.x = s * ((L.drop === undefined ? 0.5 : L.drop) + (L.amp === undefined ? 0.5 : L.amp) * Math.sin(t * f - o + ph));
             shd.rotation.y = -s * ((L.back === undefined ? 0.4 : L.back) + 0.15 * Math.cos(t * f - o + ph));
           }
-          if (fluke) und.place(fluke, xFl, yFl, 0, t);
-          for (const fn of fins) und.place(fn.piv, fn.F.x, fn.y, 0, t);
+          if (fluke) { und.place(fluke, xFl, yFl, 0, t); fluke.rotation.y += Math.sin(t * 2.6 + ph - 0.9) * 0.10; fluke.rotation.x += Math.sin(t * 2.6 + ph - 1.3) * 0.05; }
+          fins.forEach((fn, fi) => { und.place(fn.piv, fn.F.x, fn.y, 0, t); fn.piv.rotation.x += Math.sin(t * 2.2 + ph - fi * 0.8) * 0.06; });
           if (extraFn) extraFn(t);
         }
       };
@@ -887,15 +922,15 @@
         const keys = SP.megalodon.keys;
         g.add(new THREE.Mesh(teethRow({
           n: 16, x0: -.3, x1: -1.75, len: .2, rad: .055, down: true, blade: true,
-          y: x => { const k = sampleAt(keys, x); return k[2] - k[3] * 0.835; },
-          z: x => sampleAt(keys, x)[0] * 0.55
+          y: x => { const k = sampleAt(keys, x); return k[2] - k[3] * 0.55; },
+          z: x => sampleAt(keys, x)[0] * 0.38
         }), BONE));
         const jawKeys = [[1.5, .04, .05, 0], [1.25, .28, .10, 0], [.8, .5, .14, 0], [.3, .62, .17, 0], [0, .62, .18, 0]];
         const jawG = new THREE.Group();
         jawG.add(new THREE.Mesh(loft(jawKeys, { rings: 20, radial: 14, top: 0x4a2f2f, belly: 0xe3e6e1, b0: -.05, b1: .15 }), SKIN));
         jawG.add(new THREE.Mesh(teethRow({
           n: 14, x0: .1, x1: 1.3, len: .16, rad: .05, down: false, blade: true, phase: .5,
-          y: x => sampleAt(jawKeys, x)[1] * 0.8, z: x => sampleAt(jawKeys, x)[0] * 0.6
+          y: x => sampleAt(jawKeys, x)[1] * 0.35, z: x => sampleAt(jawKeys, x)[0] * 0.38
         }), BONE));
         const hinge = -1.85, hk = sampleAt(keys, hinge);
         jawG.position.set(hinge, hk[2] - hk[3] * 0.8, 0);
@@ -1032,7 +1067,12 @@
         segs.push({ body, pivots, w });
       }
       ell(g, bodyB, 1.12, 0.02, 0, 0.3, 0.2, 0.3);
-      [-1, 1].forEach(s => ell(g, eyeMat, 1.15, 0.3, s * 0.34, 0.1, 0.1, 0.1));
+      [-1, 1].forEach(s => {
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.34, 6), bodyB);
+        stalk.position.set(1.12, 0.18, s * 0.26); stalk.rotation.x = s * 0.5; g.add(stalk);
+        ell(g, eyeMat, 1.15, 0.34, s * 0.36, 0.11, 0.12, 0.11);
+        ell(g, GLINT, 1.20, 0.40, s * 0.42, 0.02, 0.02, 0.02);
+      });
 
       const arms = [-1, 1].map(s => {
         const arm = new THREE.Group();
@@ -1108,13 +1148,21 @@
     }
     const ammoShape = spiralShellGeometry();
     // glossy nacre shells (wet, low roughness) vs soft body
-    const ammoShellMats = [0xd9a066, 0xc7b08a, 0xb98a5a].map(c => mat(c, { roughness: 0.28, side: THREE.DoubleSide }, { noise: 12, amp: 0.2, bump: 0.6, rv: 0.12, rim: 0.4 }));
+    const ammoShellMats = [0xd9a066, 0xc7b08a, 0xb98a5a].map(c => mat(c, { vertexColors: true, roughness: 0.24, side: THREE.DoubleSide }, { noise: 12, amp: 0.2, bump: 0.6, rv: 0.12, rim: 0.4 }));
     const tentMat = mat(0xd68a7a, { roughness: 0.45, emissive: 0x7f1d1d, emissiveIntensity: 0.15 }, { sss: 0.8, sssCol: [1, .5, .4], noise: 7, bump: 0.3 });
     const tentGeo = new THREE.CylinderGeometry(0.02, 0.035, 0.55, 5);
 
     function makeAmmonite() {
       const g = new THREE.Group();
       const shellGroup = new THREE.Group();
+      if (!ammoShape.geo.attributes.color) {
+        const p = ammoShape.geo.attributes.position, cols = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) {
+          const band = 0.78 + 0.22 * Math.sin(Math.atan2(p.getY(i), p.getX(i)) * 9.0 + Math.hypot(p.getX(i), p.getY(i)) * 6.0);
+          cols[i*3] = band; cols[i*3+1] = band * 0.96; cols[i*3+2] = band * 0.9;
+        }
+        ammoShape.geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      }
       shellGroup.add(new THREE.Mesh(ammoShape.geo, pick(ammoShellMats)));
       const { thetaMax, apertureX, apertureY, rt } = ammoShape;
       const body = new THREE.Mesh(SPHERE, tentMat);
@@ -1410,13 +1458,14 @@
     function makeIchthyosaurGeo() {
       const top = 0x4b6b86, belly = 0xd8dede;
       const keys = [[1.1, .02, .02, 0], [.95, .05, .05, 0], [.55, .16, .16, 0], [-.1, .26, .26, 0, .24], [-.7, .20, .20, 0], [-1.1, .10, .12, 0], [-1.35, .05, .09, 0], [-1.5, .02, .05, 0]];
-      const P = [[loft(keys, { rings: 18, radial: 10, top, belly, b0: -.2, b1: .35 })]];
+      const P = [[loft(keys, { rings: 30, radial: 16, top, belly, b0: -.2, b1: .35 })]];
       P.push([xf(extrudeShape(finShape(.45, .4), .04), [-.05, .24, 0]), top]);
       [-1, 1].forEach(s => {
         const pg = paddleGeo(.5, .2, .03, .3); if (s < 0) pg.scale(1, 1, -1);
         P.push([xf(pg, [.3, -.15, s * .2], [s * .5, 0, 0]), top]);
       });
       P.push([xf(extrudeShape(lunateShape(.42, .8, 1.15), .04), [-1.45, 0, 0]), top]);
+      [-1, 1].forEach(s => P.push([xf(new THREE.SphereGeometry(0.045, 10, 8), [0.55, 0.06, s * 0.14]), 0x101418]));
       return mergeColored(P).rotateY(-Math.PI / 2);   // model along +z for lookAt
     }
     function makeJawlessGeo() {
@@ -1900,33 +1949,6 @@
     });
 
 
-    // Glass observation tunnel ring, adapted from Andy's aquarium-3d fork
-    // (junho3713/aquarium-3d): circular glass tunnel with ribbed arches that
-    // the submarine can drive through, plus drag look-around with clamped
-    // orbit offsets in the spirit of that project's SubCamera.
-    {
-      const curve = new THREE.CatmullRomCurve3(
-        Array.from({ length: 24 }, (_, i) => {
-          const a = (i / 24) * TAU;
-          return new THREE.Vector3(Math.sin(a) * 24, 6.5 + Math.sin(a * 3) * 1.6, Math.cos(a) * 24);
-        }), true);
-      const glass = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 160, 2.6, 18, true),
-        new THREE.MeshPhysicalMaterial({ color: 0xbfefff, transparent: true, opacity: 0.13,
-          roughness: 0.06, metalness: 0, side: THREE.DoubleSide, depthWrite: false }));
-      scene.add(glass);
-      const ribMat = new THREE.MeshStandardMaterial({ color: 0xd7e6ee, roughness: 0.35, metalness: 0.65 });
-      const ribs = new THREE.InstancedMesh(new THREE.TorusGeometry(2.62, 0.09, 8, 28), ribMat, 48);
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
-      for (let i = 0; i < 48; i++) {
-        const u = i / 48, p = curve.getPointAt(u), tan = curve.getTangentAt(u);
-        q.setFromUnitVectors(zAxis, tan);
-        m4.compose(p, q, new THREE.Vector3(1, 1, 1));
-        ribs.setMatrixAt(i, m4);
-      }
-      ribs.instanceMatrix.needsUpdate = true;
-      scene.add(ribs);
-    }
     // Drag look-around while driving (clamped orbit offset, after SubCamera)
     subState.lookYaw = 0; subState.lookPitch = 0;
     let lookDrag = null;
