@@ -1,5 +1,6 @@
-![Paleo Seas](https://raw.githubusercontent.com/sabertoothlyon/portfolio/master/images/aquarium.jpg)
 # Paleo Seas
+
+![Paleo Seas](https://raw.githubusercontent.com/sabertoothlyon/portfolio/master/images/aquarium.jpg)
 
 A procedural prehistoric sea where Paleozoic, Triassic, Jurassic, and Cretaceous animals share one reef. Everything is generated from code — zero assets.
 
