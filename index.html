@@ -42,11 +42,38 @@
     #depthBtns { position:absolute; right:18px; bottom:calc(env(safe-area-inset-bottom) + 88px); z-index:11; display:none; flex-direction:column; gap:10px; }
     #depthBtns button { width:58px; height:58px; border-radius:50%; font-size:1.25rem; padding:0; }
     body.sub #joy { display:block; } body.sub #depthBtns { display:flex; } body.sub #hud { display:block; }
+    /* Large aquarium window: visitor-side frame, mullions, glass streaks */
+    #windowFrame { position:absolute; inset:0; z-index:9; pointer-events:none; overflow:hidden;
+      box-shadow: inset 0 0 0 14px rgba(8,32,48,.92), inset 0 0 0 17px rgba(140,220,245,.28),
+        inset 0 -46px 70px -30px rgba(2,18,30,.75), inset 0 34px 55px -30px rgba(2,18,30,.55),
+        inset 44px 0 70px -42px rgba(2,18,30,.6), inset -44px 0 70px -42px rgba(2,18,30,.6); }
+    #windowFrame::before { content:""; position:absolute; inset:14px;
+      background:
+        linear-gradient(90deg, transparent calc(33.333% - 3px), rgba(8,32,48,.38) calc(33.333% - 3px), rgba(8,32,48,.38) calc(33.333% + 3px), transparent calc(33.333% + 3px)),
+        linear-gradient(90deg, transparent calc(66.666% - 3px), rgba(8,32,48,.38) calc(66.666% - 3px), rgba(8,32,48,.38) calc(66.666% + 3px), transparent calc(66.666% + 3px)),
+        linear-gradient(115deg, transparent 18%, rgba(255,255,255,.10) 24%, rgba(255,255,255,.02) 31%, transparent 38%),
+        linear-gradient(115deg, transparent 58%, rgba(255,255,255,.07) 64%, transparent 72%);
+      }
+    #windowFrame::after { content:""; position:absolute; left:0; right:0; bottom:0; height:64px;
+      background:linear-gradient(transparent, rgba(4,22,36,.88) 78%); }
+    #visitors { position:absolute; left:0; right:0; bottom:0; height:92px; opacity:.34; filter:blur(1.2px); }
+    body.sub #windowFrame { display:none; }
+    @media (max-width:560px){ #windowFrame{box-shadow: inset 0 0 0 9px rgba(8,32,48,.92), inset 0 0 0 11px rgba(140,220,245,.28), inset 0 -40px 60px -28px rgba(2,18,30,.75), inset 0 28px 46px -28px rgba(2,18,30,.55);} #visitors{height:72px} }
     @media (max-width:560px){ #title span{display:none} #guide{bottom:calc(env(safe-area-inset-bottom) + 72px)} }
   </style>
 </head>
 <body>
-  <div id="title"><h1>PALEO SEAS</h1><span>Drag to orbit · scroll to zoom</span></div>
+  <div id="windowFrame" aria-hidden="true">
+    <svg id="visitors" viewBox="0 0 1000 100" preserveAspectRatio="none">
+      <g fill="#041826">
+        <circle cx="118" cy="58" r="17"/><path d="M84 100c2-24 14-34 34-34s32 10 34 34z"/>
+        <circle cx="176" cy="70" r="12"/><path d="M152 100c1-17 10-24 24-24s23 7 24 24z"/>
+        <circle cx="866" cy="54" r="18"/><path d="M830 100c2-25 15-36 36-36s34 11 36 36z"/>
+        <circle cx="922" cy="72" r="11"/><path d="M900 100c1-15 9-22 22-22s21 7 22 22z"/>
+      </g>
+    </svg>
+  </div>
+  <div id="title"><h1>PALEO SEAS</h1><span>Drag to look · scroll to lean in</span></div>
   <div id="hud">DEPTH <b id="hudDepth">0 m</b><br>SPEED <b id="hudSpeed">0 kn</b></div>
   <div id="guide">
     <h2>Field guide</h2>
@@ -72,7 +99,7 @@
     <div class="seg" aria-label="Wildlife amount"><span>WILDLIFE</span>
       <button data-density="0.32">Sparse</button><button data-density="0.65" class="active">Normal</button><button data-density="1">Teeming</button>
     </div>
-    <button id="btnCinema" class="active">Cinema</button>
+    <button id="btnCinema" class="active">Window Drift</button>
     <button id="btnFeed">Drop Carcass</button>
     <button id="btnQuality">Quality: High</button>
     <button id="btnGuide">Field Guide</button>
@@ -89,7 +116,6 @@
 
   <script type="module">
     import * as THREE from 'three';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
     import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -128,14 +154,12 @@
     scene.background = new THREE.Color(FOG);
     scene.fog = new THREE.FogExp2(FOG, 0.0135);
 
-    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 260);
-    camera.position.set(0, 8, 28);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.maxPolarAngle = Math.PI * 0.48;
-    controls.minDistance = 6;
-    controls.maxDistance = 48;
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 260);
+    // Aquarium-window framing: visitor stands behind glass, camera stays
+    // outside the tank with only clamped look / lean-in movement.
+    const WIN = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, lean: 0, tLean: 0, parX: 0, parY: 0 };
+    camera.position.set(0, 7.2, 35);
+    camera.lookAt(0, 4.2, 0);
 
     // Procedural gradient environment (teal sunlit water above, dark silt below) for glossy/wet reflections
     const ENV = (() => {
@@ -1606,15 +1630,55 @@
     // =====================================================================
     // 20. UI, QUALITY, RESIZE
     // =====================================================================
-    let cinemaMode = true;
+    let cinemaMode = true; // slow window drift
     const btnCinema = document.getElementById('btnCinema');
     function setCinema(on) {
       cinemaMode = on;
-      btnCinema.textContent = cinemaMode ? 'Cinema ✓' : 'Cinema';
+      btnCinema.textContent = cinemaMode ? 'Window Drift ✓' : 'Window Drift';
       btnCinema.classList.toggle('active', cinemaMode);
     }
     btnCinema.addEventListener('click', () => setCinema(!cinemaMode));
-    controls.addEventListener('start', () => { if (cinemaMode) setCinema(false); });
+    setCinema(true);
+    // Window look controls: drag pans the gaze, wheel/pinch leans in,
+    // pointer hover + device tilt add slight parallax. All clamped like
+    // standing at a real tank window.
+    {
+      const el = renderer.domElement;
+      let drag = null; const pointers = new Map(); let pinchD = 0;
+      el.addEventListener('pointerdown', e => {
+        if (subState.on) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        if (pointers.size === 2) { const [a,b] = [...pointers.values()]; pinchD = Math.hypot(a.x-b.x, a.y-b.y); }
+      });
+      el.addEventListener('pointermove', e => {
+        WIN.parX = (e.clientX / window.innerWidth - 0.5) * 2;
+        WIN.parY = (e.clientY / window.innerHeight - 0.5) * 2;
+        if (subState.on) return;
+        if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 2) {
+          const [a,b] = [...pointers.values()]; const d = Math.hypot(a.x-b.x, a.y-b.y);
+          if (pinchD) WIN.tLean = clamp(WIN.tLean + (d - pinchD) * 0.004, 0, 1);
+          pinchD = d; return;
+        }
+        if (!drag || e.pointerId !== drag.id) return;
+        WIN.tYaw = clamp(WIN.tYaw - (e.clientX - drag.x) * 0.0022, -0.42, 0.42);
+        WIN.tPitch = clamp(WIN.tPitch + (e.clientY - drag.y) * 0.0018, -0.20, 0.24);
+        drag.x = e.clientX; drag.y = e.clientY;
+      });
+      const end = e => { pointers.delete(e.pointerId); if (drag && e.pointerId === drag.id) drag = null; pinchD = 0; };
+      el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+      el.addEventListener('wheel', e => {
+        if (subState.on) return;
+        e.preventDefault();
+        WIN.tLean = clamp(WIN.tLean - Math.sign(e.deltaY) * 0.09, 0, 1);
+      }, { passive: false });
+      window.addEventListener('deviceorientation', e => {
+        if (e.gamma == null || REDUCE_MOTION) return;
+        WIN.parX = clamp(e.gamma / 28, -1, 1);
+        WIN.parY = clamp(((e.beta || 45) - 45) / 28, -1, 1);
+      });
+    }
 
     document.getElementById('btnFeed').addEventListener('click', () => {
       feed.active = true; feed.timer = 16;
@@ -1793,11 +1857,13 @@
       subState.on = on; sub.visible = on;
       document.body.classList.toggle('sub', on);
       btnSub.classList.toggle('active', on);
-      btnSub.textContent = on ? '🛟 Orbit View' : '🛟 Submarine';
+      btnSub.textContent = on ? '🪟 Window' : '🛟 Submarine';
+      btnSub.setAttribute('aria-label', on ? 'Return to aquarium window view' : 'Drive the submarine');
       btnView.style.display = on ? '' : 'none';
-      controls.enabled = !on;
-      if (on) { setCinema(false); }
-      else { controls.target.set(0, 2, 0); camera.position.set(0, 8, 28); }
+      btnCinema.style.display = on ? 'none' : '';
+      document.querySelector('#title span').textContent = on
+        ? 'Joystick or WASD · drag to look'
+        : 'Drag to look · scroll to lean in';
     }
     btnSub.addEventListener('click', () => setSub(!subState.on));
     function toggleView() {
@@ -1934,14 +2000,20 @@
       U.time.value = REDUCE_MOTION ? 7.0 : t;     // caustics / fog drift / water waves freeze for reduced motion
 
       updateSub(dt, t);
-      if (!subState.on && cinemaMode) {
-        const a = t * 0.1;
-        camGoal.set(Math.sin(a) * 25, 6 + Math.sin(t * 0.25) * 2.5, Math.cos(a) * 25);
-        const k = 1 - Math.exp(-2.5 * dt);
+      if (!subState.on) {
+        const driftYaw = (cinemaMode && !REDUCE_MOTION) ? Math.sin(t * 0.07) * 0.16 : 0;
+        const driftPitch = (cinemaMode && !REDUCE_MOTION) ? Math.sin(t * 0.11 + 1.3) * 0.035 : 0;
+        const k = 1 - Math.exp(-4.5 * dt);
+        WIN.yaw = lerp(WIN.yaw, WIN.tYaw + driftYaw, k);
+        WIN.pitch = lerp(WIN.pitch, WIN.tPitch + driftPitch, k);
+        WIN.lean = lerp(WIN.lean, WIN.tLean, k);
+        const portrait = camera.aspect < 0.8;
+        const baseZ = portrait ? 43 : 35;
+        camGoal.set(WIN.parX * 0.85, 7.2 - WIN.parY * 0.45, baseZ - WIN.lean * 10);
         camera.position.lerp(camGoal, k);
-        controls.target.lerp(tgtGoal, k);
+        tgtGoal.set(Math.sin(WIN.yaw) * 30, 4.2 + WIN.pitch * 22, -Math.cos(WIN.yaw) * 10);
+        camera.lookAt(tgtGoal);
       }
-      if (!subState.on) controls.update();
       camera.updateMatrixWorld();
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
       U.sunView.value.copy(U.sunWorld.value).transformDirection(camera.matrixWorldInverse);
