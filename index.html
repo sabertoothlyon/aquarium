@@ -5,57 +5,78 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Procedural Prehistoric Sea</title>
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { overflow: hidden; background: #06242a; font-family: system-ui, -apple-system, sans-serif; color: #e6f4ea; }
-    canvas { display: block; width: 100vw; height: 100vh; }
-    #ui {
-      position: absolute; top: 20px; left: 20px; z-index: 10;
-      background: rgba(6, 30, 32, 0.68); backdrop-filter: blur(8px);
-      border: 1px solid rgba(251, 191, 36, 0.28); border-radius: 12px;
-      padding: 16px 20px; max-width: 320px; max-height: calc(100vh - 40px); overflow-y: auto;
-    }
-    h1 { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.05em; color: #fbbf24; margin-bottom: 6px; }
-    p { font-size: 0.82rem; line-height: 1.4; color: #c9e7d6; margin-bottom: 12px; }
-    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
-    button {
-      background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.4);
-      color: #fef3c7; padding: 6px 12px; border-radius: 6px; font-size: 0.78rem;
-      cursor: pointer; transition: all 0.2s;
-    }
-    button:hover { background: rgba(251, 191, 36, 0.32); }
-    button.active { background: #b45309; border-color: #fbbf24; font-weight: 600; }
-    details { margin-top: 12px; font-size: 0.76rem; color: #a7d3bd; }
-    summary { cursor: pointer; color: #fcd34d; margin-bottom: 4px; }
-    li { margin-left: 16px; line-height: 1.5; }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { overflow: hidden; background: #0a7fb8; font-family: system-ui, -apple-system, sans-serif; color: #eaf9ff; }
+    canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; }
+    #title { position:absolute; top:calc(env(safe-area-inset-top) + 10px); left:12px; z-index:10; pointer-events:none;
+      background:rgba(3,70,110,.55); backdrop-filter:blur(8px); border:1px solid rgba(125,230,255,.45);
+      border-radius:999px; padding:7px 13px; }
+    #title h1 { font-size:.82rem; letter-spacing:.14em; color:#fff; }
+    #title span { font-size:.68rem; color:#bdefff; }
+    #hud { position:absolute; top:calc(env(safe-area-inset-top) + 10px); right:12px; z-index:10; display:none;
+      background:rgba(3,60,95,.62); backdrop-filter:blur(8px); border:1px solid rgba(125,230,255,.5);
+      border-radius:12px; padding:8px 12px; font:600 .78rem ui-monospace,monospace; color:#dff6ff; text-align:right; }
+    #hud b { color:#ffd94d; font-size:1rem; }
+    #guide { position:absolute; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom) + 76px); z-index:11; display:none;
+      max-width:520px; max-height:42dvh; overflow-y:auto; background:rgba(3,65,102,.82); backdrop-filter:blur(10px);
+      border:1px solid rgba(125,230,255,.45); border-radius:14px; padding:14px 16px; font-size:.82rem; line-height:1.45; }
+    #guide.open { display:block; }
+    #guide h2 { font-size:.9rem; color:#ffd94d; margin-bottom:6px; }
+    #guide li { margin-left:18px; }
+    #bar { position:absolute; left:0; right:0; bottom:0; z-index:12; display:flex; gap:7px; align-items:center;
+      overflow-x:auto; scrollbar-width:none; padding:9px 10px calc(env(safe-area-inset-bottom) + 9px);
+      background:linear-gradient(transparent, rgba(2,55,90,.72) 32%); }
+    #bar::-webkit-scrollbar{display:none}
+    button { flex:0 0 auto; min-height:44px; background:rgba(4,90,135,.78); border:1px solid rgba(140,235,255,.55);
+      color:#eaf9ff; padding:8px 13px; border-radius:999px; font-size:.8rem; font-weight:650; cursor:pointer; backdrop-filter:blur(8px); }
+    button.active { background:#ffb703; border-color:#ffe08a; color:#17324a; }
+    .seg { flex:0 0 auto; display:flex; align-items:center; gap:4px; background:rgba(4,90,135,.65);
+      border:1px solid rgba(140,235,255,.45); border-radius:999px; padding:3px; }
+    .seg span { font-size:.68rem; font-weight:700; letter-spacing:.06em; padding:0 5px 0 8px; color:#bdefff; }
+    .seg button { min-height:36px; padding:6px 10px; border:0; background:transparent; }
+    .seg button.active { background:#00b4d8; color:#fff; }
+    #joy { position:absolute; left:18px; bottom:calc(env(safe-area-inset-bottom) + 88px); z-index:11; width:118px; height:118px;
+      border-radius:50%; border:2px solid rgba(180,245,255,.55); background:rgba(3,70,110,.32); display:none; touch-action:none; }
+    #knob { position:absolute; left:50%; top:50%; width:50px; height:50px; margin:-25px; border-radius:50%;
+      background:rgba(255,217,77,.9); border:2px solid #fff3; box-shadow:0 4px 18px #0005; }
+    #depthBtns { position:absolute; right:18px; bottom:calc(env(safe-area-inset-bottom) + 88px); z-index:11; display:none; flex-direction:column; gap:10px; }
+    #depthBtns button { width:58px; height:58px; border-radius:50%; font-size:1.25rem; padding:0; }
+    body.sub #joy { display:block; } body.sub #depthBtns { display:flex; } body.sub #hud { display:block; }
+    @media (max-width:560px){ #title span{display:none} #guide{bottom:calc(env(safe-area-inset-bottom) + 72px)} }
   </style>
 </head>
 <body>
-  <div id="ui">
-    <h1>PALEO SEAS // 0-ASSET</h1>
-    <p>Drag to orbit, scroll to zoom. A time-slipped ocean where Paleozoic, Triassic, Jurassic and Cretaceous animals share one reef. Everything is generated from code.</p>
-    <div class="controls">
-      <button id="btnCinema" class="active">Cinema Mode: ON</button>
-      <button id="btnFeed">Drop Carcass</button>
-      <button id="btnQuality">Quality: High</button>
-    </div>
-    <details>
-      <summary>Field guide</summary>
-      <ul>
-        <li>Mosasaurus &amp; Tylosaurus (mosasaurs)</li>
-        <li>Megalodon (giant shark)</li>
-        <li>Dunkleosteus (armored placoderm)</li>
-        <li>Spinosaurus (swimming theropod)</li>
-        <li>Nothosaurus (Triassic shore reptile)</li>
-        <li>Plesiosaurus, Elasmosaurus, Mauisaurus, Attenborosaurus</li>
-        <li>Liopleurodon &amp; Kronosaurus (pliosaurs)</li>
-        <li>Ichthyosaurus pods &amp; Shonisaurus</li>
-        <li>Archelon (giant sea turtle)</li>
-        <li>Metriorhynchus &amp; Geosaurus (sea crocodiles)</li>
-        <li>Anomalocaris, ammonites, orthocones, trilobites</li>
-        <li>Crinoids, sponges, stromatolites</li>
-      </ul>
-    </details>
+  <div id="title"><h1>PALEO SEAS</h1><span>Drag to orbit · scroll to zoom</span></div>
+  <div id="hud">DEPTH <b id="hudDepth">0 m</b><br>SPEED <b id="hudSpeed">0 kn</b></div>
+  <div id="guide">
+    <h2>Field guide</h2>
+    <p>A time-slipped ocean where Paleozoic, Triassic, Jurassic and Cretaceous animals share one reef. Everything is generated from code.</p>
+    <ul>
+      <li>Mosasaurus &amp; Tylosaurus (mosasaurs)</li><li>Megalodon (giant shark)</li>
+      <li>Dunkleosteus (armored placoderm)</li><li>Spinosaurus (swimming theropod)</li>
+      <li>Nothosaurus (Triassic shore reptile)</li>
+      <li>Plesiosaurus, Elasmosaurus, Mauisaurus, Attenborosaurus</li>
+      <li>Liopleurodon &amp; Kronosaurus (pliosaurs)</li>
+      <li>Ichthyosaurus pods &amp; Shonisaurus</li><li>Archelon (giant sea turtle)</li>
+      <li>Metriorhynchus &amp; Geosaurus (sea crocodiles)</li>
+      <li>Anomalocaris, ammonites, orthocones, trilobites</li>
+      <li>Crinoids, sponges, stromatolites</li>
+    </ul>
+    <p style="margin-top:8px"><b>Submarine:</b> joystick or WASD/arrows, ▲▼ or R/F for depth, Shift for boost, V switches cockpit/chase view.</p>
   </div>
+  <div id="joy"><div id="knob"></div></div>
+  <div id="depthBtns"><button id="btnUp" aria-label="Ascend">▲</button><button id="btnDown" aria-label="Descend">▼</button></div>
+  <nav id="bar" aria-label="Aquarium controls">
+    <button id="btnSub">🛟 Submarine</button>
+    <button id="btnView" style="display:none">View: Chase</button>
+    <div class="seg" aria-label="Wildlife amount"><span>WILDLIFE</span>
+      <button data-density="0.32">Sparse</button><button data-density="0.65" class="active">Normal</button><button data-density="1">Teeming</button>
+    </div>
+    <button id="btnCinema" class="active">Cinema</button>
+    <button id="btnFeed">Drop Carcass</button>
+    <button id="btnQuality">Quality: High</button>
+    <button id="btnGuide">Field Guide</button>
+  </nav>
 
   <script type="importmap">
     {
@@ -93,19 +114,19 @@
     // =====================================================================
     // 1. RENDERER, SCENE, CAMERA
     // =====================================================================
-    const FOG = 0x07282c;
+    const FOG = 0x0b83b8;
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;   // [12] ACES filmic
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 1.18;
     renderer.shadowMap.enabled = true;                    // [5] soft shadows
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(FOG);
-    scene.fog = new THREE.FogExp2(FOG, 0.021);
+    scene.fog = new THREE.FogExp2(FOG, 0.0135);
 
     const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 260);
     camera.position.set(0, 8, 28);
@@ -122,7 +143,7 @@
       const m = new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false,
         vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.45, 0.95, 0.80) * 1.5; vec3 mid = vec3(0.05, 0.24, 0.24); vec3 bot = vec3(0.03, 0.05, 0.04); vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.7)) : mix(mid, bot, pow(-h, 0.6)); gl_FragColor = vec4(c, 1.0); }'
+        fragmentShader: 'varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.55, 0.92, 1.05) * 1.65; vec3 mid = vec3(0.03, 0.48, 0.72); vec3 bot = vec3(0.02, 0.20, 0.42); vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.7)) : mix(mid, bot, pow(-h, 0.6)); gl_FragColor = vec4(c, 1.0); }'
       });
       s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), m));
       const pm = new THREE.PMREMGenerator(renderer);
@@ -135,9 +156,9 @@
     // 2. LIGHTING  (one sun direction and one colour temperature for everything)
     // =====================================================================
     const SUN_POS = new THREE.Vector3(10, 35, 10);
-    scene.add(new THREE.AmbientLight(0x2a6a66, 1.7));
+    scene.add(new THREE.AmbientLight(0x63c7e8, 2.0));
 
-    const sunLight = new THREE.DirectionalLight(0xbdf2d8, 2.7);
+    const sunLight = new THREE.DirectionalLight(0xfff3d6, 3.1);
     sunLight.position.copy(SUN_POS);
     sunLight.castShadow = true;
     {
@@ -151,7 +172,7 @@
     scene.add(sunLight, sunLight.target);
 
     // soft fill from the side, same hue as the sun (no second colour temperature)
-    const fillLight = new THREE.PointLight(0xbdf2d8, 1.6, 42);
+    const fillLight = new THREE.PointLight(0x8fe3ff, 1.9, 48);
     fillLight.position.set(-12, 6, -10);
     scene.add(fillLight);
 
@@ -163,7 +184,7 @@
       sunWorld: { value: SUN_POS.clone().normalize() },
       sunView: { value: new THREE.Vector3() },
       sunCol: { value: new THREE.Vector3(sunLight.color.r, sunLight.color.g, sunLight.color.b).multiplyScalar(sunLight.intensity / Math.PI) },
-      rimCol: { value: new THREE.Color(0.50, 0.92, 0.80) }
+      rimCol: { value: new THREE.Color(0.45, 0.85, 1.0) }
     };
 
     // =====================================================================
@@ -277,7 +298,7 @@
         float lf = 0.35 + 0.65 * clamp(dot(normal, uSunView) * 0.5 + 0.5, 0.0, 1.0);
         outgoingLight += uRimCol * fr * lf * uRim;
         float dep = clamp((20.0 - vWP.y) / 26.0, 0.0, 1.0);
-        outgoingLight.r *= exp(-dep * 1.5); outgoingLight.g *= exp(-dep * 0.45); outgoingLight.b *= exp(-dep * 0.12);
+        outgoingLight.r *= exp(-dep * 0.85); outgoingLight.g *= exp(-dep * 0.22); outgoingLight.b *= exp(-dep * 0.03);
       }`;
 
     // [10] depth fade: far things lose saturation/contrast first, then dissolve into fog colour; slow volumetric drift
@@ -339,7 +360,7 @@
     // =====================================================================
     const rayGeo = new THREE.CylinderGeometry(1.5, 5, 36, 16, 1, true);
     const rayMat = new THREE.MeshBasicMaterial({
-      color: 0x8be0c0, transparent: true, opacity: 0.045,
+      color: 0xbdf3ff, transparent: true, opacity: 0.075,
       side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
     });
     const rays = [];
@@ -374,8 +395,8 @@
     {
       const pos = bedGeo.attributes.position;
       const colors = [];
-      const cLow = new THREE.Color(0x2c2a1d);
-      const cHigh = new THREE.Color(0x45614f);
+      const cLow = new THREE.Color(0x9a8a62);
+      const cHigh = new THREE.Color(0xe8d9ae);
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), z = pos.getZ(i);
         const y = getTerrainHeight(x, z);
@@ -1453,7 +1474,7 @@
 
     const schools = [
       new School({
-        geo: makeIchthyosaurGeo(), vc: true, count: 36,
+        geo: makeIchthyosaurGeo(), vc: true, count: 56,
         colors: [0xffffff, 0xe8f0f4, 0xf2ece0],
         rMin: 9, rMax: 20, hSpread: 2.2, spMin: 0.28, spMax: 0.42, scMin: 0.8, scMax: 1.25,
         rScale: 0.5, feedScale: 0.3, wiggleFreq: 9,
@@ -1464,7 +1485,7 @@
         ]
       }),
       new School({
-        geo: makeJawlessGeo(), count: 120,
+        geo: makeJawlessGeo(), count: 185,
         colors: [0xd6c49a, 0xa8b98e, 0xc9a37a],
         rMin: 4, rMax: 12, hSpread: 2.0, spMin: 0.4, spMax: 0.7, scMin: 0.7, scMax: 1.3,
         rScale: 0.5, feedScale: 0.35, wiggleFreq: 14,
@@ -1481,7 +1502,7 @@
     // =====================================================================
     const jellies = [];
     const jellyMat = enhance(new THREE.MeshPhysicalMaterial({
-      color: 0x5eead4, emissive: 0x2dd4bf, emissiveIntensity: 1.6,
+      color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 1.6,
       transparent: true, opacity: 0.7, roughness: 0.15, side: THREE.DoubleSide, depthWrite: false
     }), { noise: 3, amp: 0.1, bump: 0, rv: 0.1, sss: 1.1, sssCol: [0.4, 1, 0.9], rim: 0.9, caus: 0, gao: 0 });
     for (let i = 0; i < 8; i++) {
@@ -1506,7 +1527,7 @@
       pSpeeds[i] = rand(0.15, 0.5);
     }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
-    const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xcdebd6, size: 0.13, transparent: true, opacity: 0.55 }));
+    const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xe8fbff, size: 0.13, transparent: true, opacity: 0.55 }));
     particles.frustumCulled = false;
     scene.add(particles);
 
@@ -1548,7 +1569,7 @@
           vec3 refl = texture2DProj(tDiffuse, uv).rgb;
           vec3 rd = refract(-V, N, 1.333);
           float sun = length(rd) > 0.001 ? pow(clamp(dot(normalize(rd), uSun), 0.0, 1.0), 48.0) : 0.0;
-          vec3 sky = vec3(0.30, 0.72, 0.66) * (0.9 + 0.4 * ndv) + vec3(1.0, 0.95, 0.8) * sun * 2.2;
+          vec3 sky = vec3(0.35, 0.82, 1.0) * (0.9 + 0.4 * ndv) + vec3(1.0, 0.95, 0.8) * sun * 2.2;
           vec3 col = mix(sky, refl * 1.05, tir);
           vec3 dv = cameraPosition - vWP;
           col = mix(col, uFogColor, 1.0 - exp(-uFogD * uFogD * dot(dv, dv)));
@@ -1569,7 +1590,7 @@
     water.material.uniforms.uFogColor.value = scene.fog.color;
     water.material.uniforms.uFogD.value = scene.fog.density;
     scene.add(water);
-    const waterLow = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshBasicMaterial({ color: 0x2f8f86 }));
+    const waterLow = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshBasicMaterial({ color: 0x19b8d8 }));
     waterLow.rotation.x = Math.PI / 2; waterLow.position.y = WATER_Y; waterLow.visible = false;
     scene.add(waterLow);
 
@@ -1589,7 +1610,7 @@
     const btnCinema = document.getElementById('btnCinema');
     function setCinema(on) {
       cinemaMode = on;
-      btnCinema.textContent = `Cinema Mode: ${cinemaMode ? 'ON' : 'OFF'}`;
+      btnCinema.textContent = cinemaMode ? 'Cinema ✓' : 'Cinema';
       btnCinema.classList.toggle('active', cinemaMode);
     }
     btnCinema.addEventListener('click', () => setCinema(!cinemaMode));
@@ -1706,9 +1727,195 @@
         bPos[i * 3 + 2] = b.z + Math.cos(t * 2.6 + b.ph) * 0.16;
       }
       bGeo.attributes.position.needsUpdate = true;
-      bioMat.opacity = 0.32 + 0.30 * (0.5 + 0.5 * Math.sin(t * 0.9)) * (quality === 'high' ? 1 : 0.5);
+      bioMat.opacity = 0.16 + 0.16 * (0.5 + 0.5 * Math.sin(t * 0.9)) * (quality === 'high' ? 1 : 0.5);
       bio.rotation.y = t * 0.004;
     }
+
+
+    // =====================================================================
+    // 23. WILDLIFE DENSITY + DRIVABLE SUBMARINE
+    // =====================================================================
+    let density = 0.65;
+    function setDensity(d) {
+      density = d;
+      creatures.forEach((c, i) => { c.group.visible = ((i * 37) % 100) / 100 < d || i < 4; });
+      schools.forEach(sc => { sc.mesh.count = Math.max(4, Math.round(sc.count * d)); });
+      jellies.forEach((j, i) => { j.visible = i / jellies.length < d; });
+      triMesh.count = Math.max(4, Math.round(trilobites.length * d));
+      document.querySelectorAll('[data-density]').forEach(b =>
+        b.classList.toggle('active', Math.abs(parseFloat(b.dataset.density) - d) < 0.01));
+    }
+    document.querySelectorAll('[data-density]').forEach(b =>
+      b.addEventListener('click', () => setDensity(parseFloat(b.dataset.density))));
+    document.getElementById('btnGuide').addEventListener('click', () =>
+      document.getElementById('guide').classList.toggle('open'));
+
+    const sub = new THREE.Group();
+    {
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0xffc400, roughness: 0.32, metalness: 0.35 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x17324a, roughness: 0.45, metalness: 0.4 });
+      const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x9be7ff, transparent: true, opacity: 0.55, roughness: 0.08, metalness: 0.1 });
+      const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.85, 2.6, 8, 18), hullMat);
+      hull.rotation.x = Math.PI / 2; sub.add(hull);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.72, 20, 14, 0, TAU, 0, Math.PI * 0.62), glassMat);
+      dome.position.set(0, 0.38, 1.15); dome.rotation.x = 0.5; sub.add(dome);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.75, 14), hullMat);
+      tower.position.set(0, 0.95, 0.25); sub.add(tower);
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.87, 0.07, 8, 28), darkMat);
+      stripe.position.z = 0.55; sub.add(stripe);
+      const finV = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.25, 0.75), hullMat);
+      finV.position.set(0, 0.25, -2.05); sub.add(finV);
+      const finH = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.09, 0.75), hullMat);
+      finH.position.set(0, 0, -2.05); sub.add(finH);
+      [-1, 1].forEach(sd => {
+        const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.5, 8), darkMat);
+        skid.rotation.x = Math.PI / 2; skid.position.set(sd * 0.72, -0.95, 0); sub.add(skid);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.15, 8), darkMat);
+        arm.rotation.z = sd * 0.9; arm.rotation.x = 0.7; arm.position.set(sd * 0.85, -0.55, 1.55); sub.add(arm);
+        const lampMesh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8),
+          new THREE.MeshBasicMaterial({ color: 0xfff6c9 }));
+        lampMesh.position.set(sd * 0.52, -0.18, 2.02); sub.add(lampMesh);
+        const beam = new THREE.SpotLight(0xfff2bf, 90, 42, 0.42, 0.55, 1.4);
+        beam.position.copy(lampMesh.position);
+        beam.target.position.set(sd * 1.4, -1.2, 18);
+        sub.add(beam, beam.target);
+      });
+      sub.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    }
+    sub.position.set(0, 8, 18);
+    sub.visible = false;
+    scene.add(sub);
+
+    const subState = { on: false, cockpit: false, yaw: Math.PI, pitch: 0, vel: new THREE.Vector3(),
+      joyX: 0, joyY: 0, depth: 0, keys: {} };
+    const btnSub = document.getElementById('btnSub'), btnView = document.getElementById('btnView');
+    function setSub(on) {
+      subState.on = on; sub.visible = on;
+      document.body.classList.toggle('sub', on);
+      btnSub.classList.toggle('active', on);
+      btnSub.textContent = on ? '🛟 Orbit View' : '🛟 Submarine';
+      btnView.style.display = on ? '' : 'none';
+      controls.enabled = !on;
+      if (on) { setCinema(false); }
+      else { controls.target.set(0, 2, 0); camera.position.set(0, 8, 28); }
+    }
+    btnSub.addEventListener('click', () => setSub(!subState.on));
+    function toggleView() {
+      subState.cockpit = !subState.cockpit;
+      btnView.textContent = subState.cockpit ? 'View: Cockpit' : 'View: Chase';
+    }
+    btnView.addEventListener('click', toggleView);
+    window.addEventListener('keydown', e => {
+      subState.keys[e.key.toLowerCase()] = true;
+      if (subState.on && e.key.toLowerCase() === 'v') toggleView();
+      if (subState.on && ['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault();
+    });
+    window.addEventListener('keyup', e => { subState.keys[e.key.toLowerCase()] = false; });
+
+    const joy = document.getElementById('joy'), knob = document.getElementById('knob');
+    let joyId = null;
+    function joyMove(e) {
+      const r = joy.getBoundingClientRect();
+      let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+      let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+      subState.joyX = dx; subState.joyY = dy;
+      knob.style.transform = `translate(${dx * 34}px, ${dy * 34}px)`;
+    }
+    joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCapture(joyId); joyMove(e); });
+    joy.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
+    const joyEnd = e => { if (e.pointerId === joyId) { joyId = null; subState.joyX = subState.joyY = 0; knob.style.transform = ''; } };
+    joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
+    [['btnUp', 1], ['btnDown', -1]].forEach(([id, v]) => {
+      const el = document.getElementById(id);
+      el.addEventListener('pointerdown', e => { e.preventDefault(); subState.depth = v; });
+      ['pointerup','pointerleave','pointercancel'].forEach(ev =>
+        el.addEventListener(ev, () => { if (subState.depth === v) subState.depth = 0; }));
+    });
+
+
+    // Glass observation tunnel ring, adapted from Andy's aquarium-3d fork
+    // (junho3713/aquarium-3d): circular glass tunnel with ribbed arches that
+    // the submarine can drive through, plus drag look-around with clamped
+    // orbit offsets in the spirit of that project's SubCamera.
+    {
+      const curve = new THREE.CatmullRomCurve3(
+        Array.from({ length: 24 }, (_, i) => {
+          const a = (i / 24) * TAU;
+          return new THREE.Vector3(Math.sin(a) * 24, 6.5 + Math.sin(a * 3) * 1.6, Math.cos(a) * 24);
+        }), true);
+      const glass = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 160, 2.6, 18, true),
+        new THREE.MeshPhysicalMaterial({ color: 0xbfefff, transparent: true, opacity: 0.13,
+          roughness: 0.06, metalness: 0, side: THREE.DoubleSide, depthWrite: false }));
+      scene.add(glass);
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0xd7e6ee, roughness: 0.35, metalness: 0.65 });
+      const ribs = new THREE.InstancedMesh(new THREE.TorusGeometry(2.62, 0.09, 8, 28), ribMat, 48);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
+      for (let i = 0; i < 48; i++) {
+        const u = i / 48, p = curve.getPointAt(u), tan = curve.getTangentAt(u);
+        q.setFromUnitVectors(zAxis, tan);
+        m4.compose(p, q, new THREE.Vector3(1, 1, 1));
+        ribs.setMatrixAt(i, m4);
+      }
+      ribs.instanceMatrix.needsUpdate = true;
+      scene.add(ribs);
+    }
+    // Drag look-around while driving (clamped orbit offset, after SubCamera)
+    subState.lookYaw = 0; subState.lookPitch = 0;
+    let lookDrag = null;
+    renderer.domElement.addEventListener('pointerdown', e => {
+      if (subState.on) lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    renderer.domElement.addEventListener('pointermove', e => {
+      if (!lookDrag || e.pointerId !== lookDrag.id) return;
+      subState.lookYaw = clamp(subState.lookYaw - (e.clientX - lookDrag.x) * 0.0035, -0.62, 0.62);
+      subState.lookPitch = clamp(subState.lookPitch - (e.clientY - lookDrag.y) * 0.0035, -0.32, 0.32);
+      lookDrag.x = e.clientX; lookDrag.y = e.clientY;
+    });
+    const lookEnd = () => { lookDrag = null; };
+    renderer.domElement.addEventListener('pointerup', lookEnd);
+    renderer.domElement.addEventListener('pointercancel', lookEnd);
+
+    const _fwd = new THREE.Vector3(), _camGoal = new THREE.Vector3(), _look = new THREE.Vector3();
+    function updateSub(dt, t) {
+      if (!subState.on) return;
+      const k = subState.keys;
+      const turn = ((k['a'] || k['arrowleft']) ? 1 : 0) - ((k['d'] || k['arrowright']) ? 1 : 0) - subState.joyX;
+      const thrust = ((k['w'] || k['arrowup']) ? 1 : 0) - ((k['s'] || k['arrowdown']) ? 0.55 : 0) - subState.joyY;
+      const rise = ((k['r'] || k[' ']) ? 1 : 0) - ((k['f'] || k['control']) ? 1 : 0) + subState.depth;
+      const boost = k['shift'] ? 1.9 : 1;
+      subState.yaw += turn * 1.15 * dt;
+      subState.pitch = lerp(subState.pitch, clamp(-thrust * 0.10 - rise * 0.16, -0.35, 0.35), Math.min(1, dt * 3));
+      _fwd.set(Math.sin(subState.yaw), 0, Math.cos(subState.yaw));
+      const target = _fwd.clone().multiplyScalar(thrust * 7.5 * boost);
+      target.y = rise * 3.4;
+      subState.vel.lerp(target, Math.min(1, dt * 1.8));
+      sub.position.addScaledVector(subState.vel, dt);
+      const rr = Math.hypot(sub.position.x, sub.position.z);
+      if (rr > 40) { sub.position.x *= 40 / rr; sub.position.z *= 40 / rr; }
+      const floor = getTerrainHeight(sub.position.x, sub.position.z) + 1.35;
+      sub.position.y = clamp(sub.position.y, floor, 21.5);
+      sub.rotation.set(subState.pitch, subState.yaw, clamp(-turn * 0.28, -0.4, 0.4) + Math.sin(t * 0.9) * 0.015, 'YXZ');
+      if (subState.cockpit) {
+        _camGoal.copy(sub.position).addScaledVector(_fwd, 1.65); _camGoal.y += 0.45;
+        camera.position.lerp(_camGoal, Math.min(1, dt * 14));
+        _look.copy(sub.position).addScaledVector(_fwd, 14); _look.y += subState.pitch * -8 + subState.lookPitch * 10;
+        _look.x += Math.cos(subState.yaw) * subState.lookYaw * 12; _look.z -= Math.sin(subState.yaw) * subState.lookYaw * 12;
+        camera.lookAt(_look);
+      } else {
+        _camGoal.copy(sub.position).addScaledVector(_fwd, -10.5); _camGoal.y += 3.4;
+        camera.position.lerp(_camGoal, Math.min(1, dt * 3.2));
+        _look.copy(sub.position).addScaledVector(_fwd, 7);
+        _look.x += Math.cos(subState.yaw) * subState.lookYaw * 8; _look.z -= Math.sin(subState.yaw) * subState.lookYaw * 8;
+        _look.y += subState.lookPitch * 6;
+        camera.lookAt(_look);
+      }
+      if (!lookDrag) { subState.lookYaw *= Math.exp(-dt * 0.7); subState.lookPitch *= Math.exp(-dt * 0.7); }
+      document.getElementById('hudDepth').textContent = Math.max(0, (24 - sub.position.y) * 1.6).toFixed(0) + ' m';
+      document.getElementById('hudSpeed').textContent = (subState.vel.length() * 1.4).toFixed(1) + ' kn';
+    }
+    setDensity(density);
 
     // =====================================================================
     // 21. ANIMATION LOOP
@@ -1726,14 +1933,15 @@
       const t = time;
       U.time.value = REDUCE_MOTION ? 7.0 : t;     // caustics / fog drift / water waves freeze for reduced motion
 
-      if (cinemaMode) {
+      updateSub(dt, t);
+      if (!subState.on && cinemaMode) {
         const a = t * 0.1;
         camGoal.set(Math.sin(a) * 25, 6 + Math.sin(t * 0.25) * 2.5, Math.cos(a) * 25);
         const k = 1 - Math.exp(-2.5 * dt);
         camera.position.lerp(camGoal, k);
         controls.target.lerp(tgtGoal, k);
       }
-      controls.update();
+      if (!subState.on) controls.update();
       camera.updateMatrixWorld();
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
       U.sunView.value.copy(U.sunWorld.value).transformDirection(camera.matrixWorldInverse);
