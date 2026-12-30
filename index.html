@@ -611,6 +611,16 @@
       }
     }
 
+    // Overlapping-action spring: a driven value chases its target with lag
+    // and a little overshoot, instead of snapping to a pure sine. State is
+    // a pooled {p, v} per joint; semi-implicit Euler, stable at dt <= 0.05.
+    const springTo = (st, target, dt, k = 55, d = 8.5) => {
+      st.v += ((target - st.p) * k - st.v * d) * dt;
+      st.p += st.v * dt;
+      return st.p;
+    };
+    const newSpring = (p = 0) => ({ p, v: 0 });
+
     function extrudeShape(fn, th) {
       const s = new THREE.Shape(); fn(s);
       const g = new THREE.ExtrudeGeometry(s, { depth: th, bevelEnabled: true, bevelThickness: th * 0.35, bevelSize: th * 0.35, bevelSegments: 2, curveSegments: 12 });
@@ -797,25 +807,46 @@
       const ph = rand(0, TAU);
       let extraFn = null;
       if (sp.extra) extraFn = sp.extra(g, und);
+      // Overlapping-action springs: jaw, fluke, fins and limb shoulders lag
+      // their sine targets (kinetic-chain phase lags, made physical), so
+      // direction changes trail and settle instead of reversing instantly.
+      const jawS = newSpring(0.08), flukeYS = newSpring(), flukeXS = newSpring();
+      fins.forEach(fn => { fn.spr = newSpring(); });
+      limbs.forEach(lm => { lm.spr = newSpring(lm.s * (lm.L.drop === undefined ? 0.5 : lm.L.drop)); });
 
       return {
         group: g,
-        animate(t, dt, undue) {
+        animate(t, dt, undue, feedBlend = 0) {
           if (undue !== false) und.update(t);   // far creatures undulate on a slower cadence (LOD)
+          const sdt = dt || 0.016;
           if (headPiv) {
             und.place(headPiv, 0, 0, 0, t);
-            headPiv.rotation.z += (sp.headPitch || 0) + Math.sin(t * 0.9 + ph) * 0.03;
+            // Counter-rotation: the head stabilises against the body wave
+            // (gaze stays level while the neck/trunk undulates under it),
+            // keeping only part of the wave slope place() gave it.
+            headPiv.rotation.y *= 0.42;
+            headPiv.rotation.z *= 0.55;
+            headPiv.rotation.z += (sp.headPitch || 0) - feedBlend * 0.07 + Math.sin(t * 0.9 + ph) * 0.03;
             headPiv.rotation.y += Math.sin(t * 0.7 + ph * 1.7) * 0.04;
-            head.jaw.rotation.z = -((sp.jawOpen0 === undefined ? 0.04 : sp.jawOpen0) + (sp.jawOpenA === undefined ? 0.12 : sp.jawOpenA) * (0.5 + 0.5 * Math.sin(t * 1.3 + ph)));
+            // Jaw opens wider on the feed approach (anticipation), spring-lagged.
+            const jawT = (sp.jawOpen0 === undefined ? 0.04 : sp.jawOpen0) + feedBlend * 0.16
+              + (sp.jawOpenA === undefined ? 0.12 : sp.jawOpenA) * (0.5 + 0.5 * Math.sin(t * 1.3 + ph));
+            head.jaw.rotation.z = -springTo(jawS, jawT, sdt, 42, 7.5);
           }
-          for (const { piv, shd, L, s } of limbs) {
+          for (const lm of limbs) {
+            const { piv, shd, L, s } = lm;
             und.place(piv, L.x, L.y, 0, t);
-            const f = L.f || 2.0, o = L.off || 0;
-            shd.rotation.x = s * ((L.drop === undefined ? 0.5 : L.drop) + (L.amp === undefined ? 0.5 : L.amp) * Math.sin(t * f - o + ph));
+            const f = (L.f || 2.0) * (1 + feedBlend * 0.35), o = L.off || 0;
+            const dropT = s * ((L.drop === undefined ? 0.5 : L.drop) + (L.amp === undefined ? 0.5 : L.amp) * (1 + feedBlend * 0.3) * Math.sin(t * f - o + ph));
+            shd.rotation.x = springTo(lm.spr, dropT, sdt, 70, 10);
             shd.rotation.y = -s * ((L.back === undefined ? 0.4 : L.back) + 0.15 * Math.cos(t * f - o + ph));
           }
-          if (fluke) { und.place(fluke, xFl, yFl, 0, t); fluke.rotation.y += Math.sin(t * 2.6 + ph - 0.9) * 0.10; fluke.rotation.x += Math.sin(t * 2.6 + ph - 1.3) * 0.05; }
-          fins.forEach((fn, fi) => { und.place(fn.piv, fn.F.x, fn.y, 0, t); fn.piv.rotation.x += Math.sin(t * 2.2 + ph - fi * 0.8) * 0.06; });
+          if (fluke) {
+            und.place(fluke, xFl, yFl, 0, t);
+            fluke.rotation.y += springTo(flukeYS, Math.sin(t * 2.6 + ph - 0.9) * 0.10, sdt, 60, 9);
+            fluke.rotation.x += springTo(flukeXS, Math.sin(t * 2.6 + ph - 1.3) * 0.05, sdt, 60, 9);
+          }
+          fins.forEach((fn, fi) => { und.place(fn.piv, fn.F.x, fn.y, 0, t); fn.piv.rotation.x = springTo(fn.spr, Math.sin(t * 2.2 + ph - fi * 0.8) * 0.06, sdt, 48, 8); });
           if (extraFn) extraFn(t);
         }
       };
@@ -1040,11 +1071,13 @@
         g.add(arm);
       }
       const ph = rand(0, TAU);
+      const jawS = newSpring(.08);
       return {
         group: g,
-        animate(t, dt, undue) {
+        animate(t, dt, undue, feedBlend = 0) {
           if (undue !== false) und.update(t); und.place(headPiv, 0, 0, 0, t);
-          head.jaw.rotation.z = -(.04 + .1 * (.5 + .5 * Math.sin(t * 1.2 + ph)));
+          headPiv.rotation.y *= .45; headPiv.rotation.z *= .55;   // counter-rotation: gaze stabilises against the tail wave
+          head.jaw.rotation.z = -springTo(jawS, .04 + feedBlend * .14 + .1 * (.5 + .5 * Math.sin(t * 1.2 + ph)), dt || .016, 42, 7.5);
           legs.forEach(l => {
             const a = t * 2.4 + ph + (l.s > 0 ? 0 : Math.PI);
             l.hip.rotation.z = Math.sin(a) * .55;
@@ -1123,7 +1156,8 @@
             s.pivots[0].rotation.x = -wave * 0.6;
             s.pivots[1].rotation.x = wave * 0.6;
           });
-          arms.forEach((a, i) => { a.rotation.z = Math.sin(t * 1.6 + ph + i) * 0.18; });
+          // Frontal appendages counter-sway against the flap wave.
+          arms.forEach((a, i) => { a.rotation.z = Math.sin(t * 1.6 + ph + i) * 0.18; a.rotation.y = Math.sin(t * 3.5 + ph - 0.8) * 0.07 * (i ? 1 : -1); });
         }
       };
     }
@@ -1386,25 +1420,47 @@
         this.obj = obj; this.speed = o.speed; this.turn = o.turn || 1.5; this.path = o.path;
         this.phase = o.phase || 0; this.ground = o.ground || 1.5; this.feedR = o.feedR || 4;
         this.dir = new THREE.Vector3(Math.cos(this.phase), 0, Math.sin(this.phase));
-        this.target = new THREE.Vector3(); this.tmp = new THREE.Vector3();
+        this.target = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.tmp2 = new THREE.Vector3();
+        // Inertialization state: feedBlend eases 0<->1 across the
+        // patrol/feed state change instead of snapping target + speed.
+        // bank is an overlapping spring for additive lean into turns.
+        this.feedBlend = 0; this.bank = newSpring(); this.prevYaw = null;
+        obj.rotation.order = 'YZX';   // yaw, then pitch, then roll about the body axis
         this.path(0, this.target);
         obj.position.copy(this.target).add(new THREE.Vector3(rand(-2, 2), rand(-1, 1), rand(-2, 2)));
       }
       update(dt, t) {
-        if (feed.active) {
+        const fb = this.feedBlend += ((feed.active ? 1 : 0) - this.feedBlend) * (1 - Math.exp(-1.1 * dt));
+        this.path(t, this.target);
+        if (fb > 0.001) {
           const a = t * 0.6 + this.phase;
-          this.target.set(bait.position.x + Math.cos(a) * this.feedR, bait.position.y + Math.sin(a * 1.3) * 0.8, bait.position.z + Math.sin(a) * this.feedR);
-        } else this.path(t, this.target);
+          this.tmp2.set(bait.position.x + Math.cos(a) * this.feedR, bait.position.y + Math.sin(a * 1.3) * 0.8, bait.position.z + Math.sin(a) * this.feedR);
+          this.target.lerp(this.tmp2, fb);
+        }
         this.tmp.subVectors(this.target, this.obj.position);
         if (this.tmp.lengthSq() > 1e-6) {
           this.tmp.normalize();
-          this.dir.lerp(this.tmp, 1 - Math.exp(-this.turn * dt)).normalize();
+          this.dir.lerp(this.tmp, 1 - Math.exp(-this.turn * (1 + fb * 0.6) * dt)).normalize();
         }
         const p = this.obj.position;
-        p.addScaledVector(this.dir, this.speed * (feed.active ? 1.5 : 1) * dt);
+        // Anticipation: mid-transition the animal coils (brief slow-down)
+        // before the feed surge, rather than lunging from a standing start.
+        const coil = Math.sin(Math.PI * clamp(fb, 0, 1)) * (feed.active ? 0.22 : 0.08);
+        p.addScaledVector(this.dir, this.speed * (1 + fb * 0.5) * (1 - coil) * dt);
         const floor = getTerrainHeight(p.x, p.z) + this.ground;
         if (p.y < floor) { p.y = floor; this.dir.y = Math.max(this.dir.y, 0.05); this.dir.normalize(); }
-        this.obj.rotation.set(0, Math.atan2(-this.dir.z, this.dir.x), Math.asin(clamp(this.dir.y, -1, 1)));
+        const yaw = Math.atan2(-this.dir.z, this.dir.x);
+        let yawRate = 0;
+        if (this.prevYaw !== null && dt > 0) {
+          let dy = yaw - this.prevYaw;
+          dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          yawRate = clamp(dy / dt, -2.5, 2.5);
+        }
+        this.prevYaw = yaw;
+        // Additive lean: bank into the turn, spring-lagged so the roll
+        // trails the heading change and settles with a slight overshoot.
+        const bank = springTo(this.bank, clamp(-yawRate * 0.5, -0.55, 0.55), dt, 26, 6.5);
+        this.obj.rotation.set(bank, yaw, Math.asin(clamp(this.dir.y, -1, 1)));
       }
     }
 
@@ -1514,7 +1570,7 @@
         const col = new THREE.Color();
         for (let i = 0; i < o.count; i++) {
           const sid = i % o.centers.length;
-          this.data.push({ sid, angle: rand(0, TAU), radius: rand(o.rMin, o.rMax), h: rand(-o.hSpread, o.hSpread), speed: rand(o.spMin, o.spMax), wob: rand(0, 10), scale: rand(o.scMin, o.scMax), p: new THREE.Vector3(rand(-14,14), rand(3,11), rand(-14,14)), v: new THREE.Vector3(rand(-1,1), rand(-.2,.2), rand(-1,1)).normalize() });
+          this.data.push({ sid, angle: rand(0, TAU), radius: rand(o.rMin, o.rMax), h: rand(-o.hSpread, o.hSpread), speed: rand(o.spMin, o.spMax), wob: rand(0, 10), scale: rand(o.scMin, o.scMax), p: new THREE.Vector3(rand(-14,14), rand(3,11), rand(-14,14)), v: new THREE.Vector3(rand(-1,1), rand(-.2,.2), rand(-1,1)).normalize(), pvx: 0, pvz: 0, bank: 0 });
           col.set(o.colors[sid % o.colors.length]);
           col.offsetHSL(0, 0, rand(-0.05, 0.05));
           this.mesh.setColorAt(i, col);
@@ -1593,6 +1649,14 @@
           const f = data[i];
           f.v.x += this.force[i * 3] * dt; f.v.y += this.force[i * 3 + 1] * dt; f.v.z += this.force[i * 3 + 2] * dt;
           const sp = f.v.length() || 1, want = (2.2 + f.speed * 3) * (feed.active ? 1.5 : 1);
+          // Additive lean for the school: bank into the turn, smoothed
+          // (inertialized) so rolls trail heading changes. pvx/pvz hold
+          // last step's velocity; cross.y/dt is the yaw rate.
+          if (dt > 0 && (f.pvx || f.pvz)) {
+            const yr = clamp((f.pvz * f.v.x - f.pvx * f.v.z) / (sp * sp * dt), -3, 3);
+            f.bank += (clamp(yr * 0.32, -0.7, 0.7) - f.bank) * (1 - Math.exp(-5 * dt));
+          }
+          f.pvx = f.v.x; f.pvz = f.v.z;
           f.v.multiplyScalar((sp + (want - sp) * Math.min(1, dt * 2)) / sp);
           f.p.addScaledVector(f.v, dt);
           const minY = getTerrainHeight(f.p.x, f.p.z) + 0.8;
@@ -1603,6 +1667,7 @@
           dummy.position.copy(f.p);
           dummy.lookAt(f.p.x + f.v.x, f.p.y + f.v.y, f.p.z + f.v.z);
           dummy.rotateY(Math.sin(t * this.o.wiggleFreq + f.wob) * 0.18);
+          dummy.rotateZ(f.bank);
           dummy.scale.setScalar(f.scale);
           dummy.updateMatrix();
           this.mesh.setMatrixAt(i, dummy.matrix);
@@ -2016,7 +2081,7 @@
 
 
     // Drag look-around while driving (clamped orbit offset, after SubCamera)
-    subState.lookYaw = 0; subState.lookPitch = 0;
+    subState.lookYaw = 0; subState.lookPitch = 0; subState.bank = newSpring();
     let lookDrag = null;
     renderer.domElement.addEventListener('pointerdown', e => {
       if (subState.on) lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -2050,7 +2115,10 @@
       if (rr > 40) { sub.position.x *= 40 / rr; sub.position.z *= 40 / rr; }
       const floor = getTerrainHeight(sub.position.x, sub.position.z) + 1.35;
       sub.position.y = clamp(sub.position.y, floor, 21.5);
-      sub.rotation.set(subState.pitch, subState.yaw, clamp(-turn * 0.28, -0.4, 0.4) + Math.sin(t * 0.9) * 0.015, 'YXZ');
+      // Additive lean on an overlapping spring: the hull rolls into the
+      // turn a beat late and settles, instead of snapping with the input.
+      const bank = springTo(subState.bank, clamp(-turn * 0.28, -0.4, 0.4), dt, 20, 6);
+      sub.rotation.set(subState.pitch, subState.yaw, bank + Math.sin(t * 0.9) * 0.015, 'YXZ');
       if (subState.cockpit) {
         _camGoal.copy(sub.position).addScaledVector(_fwd, 1.65); _camGoal.y += 0.45;
         camera.position.lerp(_camGoal, Math.min(1, dt * 14));
@@ -2147,7 +2215,7 @@
         const dz = c.group.position.z - camera.position.z;
         const d2 = dx * dx + dy * dy + dz * dz;
         const every = d2 < 900 ? 1 : d2 < 2500 ? 2 : 3;   // <30u, <50u, beyond
-        c.animate(t, dt, every === 1 || (frame + ci) % every === 0);
+        c.animate(t, dt, every === 1 || (frame + ci) % every === 0, c.swimmer ? c.swimmer.feedBlend : 0);
       }
 
       trilobites.forEach((tr, i) => {
@@ -2159,8 +2227,13 @@
         const sp = tr.speed * (feed.active ? 1.5 : 1);
         tr.x += Math.cos(tr.h) * sp * dt; tr.z += Math.sin(tr.h) * sp * dt;
         const y = getTerrainHeight(tr.x, tr.z), y2 = getTerrainHeight(tr.x + Math.cos(tr.h) * 0.5, tr.z + Math.sin(tr.h) * 0.5);
-        dummy.position.set(tr.x, y, tr.z);
-        dummy.rotation.set(0, -tr.h, Math.atan2(y2 - y, 0.5));
+        // Surface-normal alignment on both axes (pitch + lateral roll),
+        // plus a gait bob/rock from the legs working under the shell.
+        const yl = getTerrainHeight(tr.x - Math.sin(tr.h) * 0.5, tr.z + Math.cos(tr.h) * 0.5);
+        const yr2 = getTerrainHeight(tr.x + Math.sin(tr.h) * 0.5, tr.z - Math.cos(tr.h) * 0.5);
+        const gait = t * 7 + tr.ph;
+        dummy.position.set(tr.x, y + Math.abs(Math.sin(gait)) * 0.035, tr.z);
+        dummy.rotation.set(Math.atan2(yl - yr2, 1.0) * 0.8 + Math.sin(gait) * 0.045, -tr.h, Math.atan2(y2 - y, 0.5));
         dummy.scale.setScalar(tr.s);
         dummy.updateMatrix();
         triMesh.setMatrixAt(i, dummy.matrix);
@@ -2174,6 +2247,15 @@
         const pulse = Math.sin(t * 2.2 + j.userData.phase);
         j.scale.set(1 + pulse * 0.12, 1 - pulse * 0.15, 1 + pulse * 0.12);
         j.position.y = j.userData.baseY + Math.sin(t * 0.8 + j.userData.phase) * 1.2;
+        // Bell counter-sways against the pulse; tentacles trail it with a
+        // per-tentacle phase lag (overlapping action down the chain).
+        j.rotation.z = Math.sin(t * 0.8 + j.userData.phase - 1.1) * 0.07;
+        j.rotation.x = Math.cos(t * 0.66 + j.userData.phase - 0.9) * 0.05;
+        for (let ti = 1; ti < j.children.length; ti++) {
+          const lag = 0.55 + ti * 0.16;
+          j.children[ti].rotation.z = Math.sin(t * 2.2 + j.userData.phase - lag) * 0.16;
+          j.children[ti].rotation.x = Math.cos(t * 1.9 + j.userData.phase - lag + ti) * 0.10;
+        }
       });
 
       const pArr = particles.geometry.attributes.position.array;
